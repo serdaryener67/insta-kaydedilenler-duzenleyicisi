@@ -1,6 +1,6 @@
-// Kayıt Ayırıcı service worker
+// IKD service worker
 // ÖNEMLİ: index.html veya başka bir dosyayı her güncellediğinde CACHE_NAME'i bir artır (v1 → v2 → v3 ...)
-const CACHE_NAME = 'kayit-ayirici-v4';
+const CACHE_NAME = 'kayit-ayirici-v5';
 
 const CORE = [
   './',

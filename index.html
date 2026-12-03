@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#121016">
-<title>Kayıt Ayırıcı</title>
+<title>IKD İnsta Kaydedilen Düzenleyicisi</title>
 <link rel="manifest" href="manifest.json">
 <link rel="icon" type="image/png" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -38,16 +38,24 @@ button,input,select{font:inherit;color:inherit}
 <body>
 
 <style>
-.top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;max-width:1240px;margin:0 auto;padding:18px 16px 8px}
-.top h1{margin:0;font-size:clamp(28px,4vw,38px);line-height:1.05}
-.top p{margin:2px 0 0;color:var(--mute);font-size:14px}
-.demo{max-width:1240px;margin:0 auto;padding:0 16px;color:var(--mute);font-size:13px}
-.tabs{display:flex;gap:6px;max-width:1240px;margin:10px auto 6px;padding:0 16px}
-.tabs button{min-height:40px;padding:0 18px;border-radius:999px;border:1px solid var(--line);background:transparent;cursor:pointer;font-weight:500}
+.top{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;padding:10px 16px;border-bottom:1px solid var(--line)}
+.brand{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;margin-right:auto}
+.brand h1{margin:0;font-size:28px;line-height:1}
+.brand p{margin:0;color:var(--mute);font-size:13px}
+.tabs{display:flex;gap:6px}
+.tabs button{min-height:40px;padding:0 16px;border-radius:999px;border:1px solid var(--line);background:transparent;cursor:pointer;font-weight:500}
 .tabs button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.top .row .btn{min-height:40px}
+.demo{margin:0;padding:6px 16px;color:var(--mute);font-size:13px;background:var(--pan)}
+@media(max-width:700px){.tabs{order:3;width:100%}.tabs button{flex:1}}
 </style>
 <header class="top">
-  <div><h1>Kayıt Ayırıcı</h1><p id="sub">Instagram kaydedilenler</p></div>
+  <div class="brand"><h1>IKD</h1><p>İnsta Kaydedilen Düzenleyicisi · <span id="sub">0 kayıt</span></p></div>
+  <nav class="tabs">
+    <button id="tSort" class="on" type="button">Ayıkla</button>
+    <button id="tFold" type="button">Klasörler</button>
+    <button id="tAcc" type="button">Hesaplar</button>
+  </nav>
   <div class="row">
     <label class="btn" for="file">İçe aktar</label>
     <input id="file" type="file" accept=".json,application/json" multiple hidden>
@@ -56,19 +64,14 @@ button,input,select{font:inherit;color:inherit}
   </div>
 </header>
 <p class="demo" id="demo">Örnek veri: hesap adları uydurma. Instagram'dan gelen <b>saved_posts.json</b> dosyasını İçe aktar ile yükleyince gerçek kayıtların gelir.</p>
-<nav class="tabs">
-  <button id="tSort" class="on" type="button">Ayıkla</button>
-  <button id="tFold" type="button">Klasörler</button>
-  <button id="tAcc" type="button">Hesaplar</button>
-</nav>
 
 <style>
-.sortv{display:grid;gap:22px;max-width:1240px;margin:0 auto;padding:0 16px 40px}
-@media(min-width:900px){.sortv{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);align-items:start}.side{position:sticky;top:12px;padding-top:24px}}
-.hub{position:relative;height:clamp(230px,36vh,420px);background:radial-gradient(circle at 50% 50%,#2a2333 0,transparent 58%)}
+.app{display:grid;gap:16px;padding:12px 16px 32px}
+.sortv{display:grid;gap:16px}
+.stage{display:flex;flex-direction:column;gap:12px}
+.hub{position:relative;height:clamp(220px,34vh,360px);border-radius:20px;background:radial-gradient(circle at 50% 50%,#2a2333 0,transparent 60%)}
 .hub canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}
-@media(min-width:900px){.hub{height:clamp(380px,54vh,580px)}.card{margin-top:-28px}}
-.hub.big{height:min(80svh,780px)}
+.hub.big{position:fixed;inset:0;z-index:40;height:auto;border-radius:0;background:radial-gradient(circle at 50% 50%,#2a2333 0,var(--bg) 60%)}
 .lbls{position:absolute;inset:0;overflow:hidden;pointer-events:none}
 .cl,.ul{position:absolute;left:0;top:0;white-space:nowrap;will-change:transform}
 .cl{opacity:0}
@@ -90,7 +93,7 @@ button,input,select{font:inherit;color:inherit}
 .tally .num{display:block;font-size:clamp(40px,7vw,64px);font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
 .tally span{color:var(--mute);font-size:14px}
 .tally small{display:block;color:var(--mute);font-size:13px;opacity:.8}
-.card{position:relative;z-index:2;max-width:470px;margin:-56px auto 0;padding:18px;border-radius:22px;background:var(--pan);border:1px solid var(--line);box-shadow:0 22px 40px -24px #000}
+.card{position:relative;z-index:2;width:100%;max-width:470px;margin:0 auto;padding:18px;border-radius:22px;background:var(--pan);border:1px solid var(--line);box-shadow:0 22px 40px -24px #000}
 .who{display:flex;align-items:center;gap:14px}
 .who b{display:block;font-size:20px;line-height:1.2;overflow-wrap:anywhere}
 .meta{color:var(--mute);font-size:14px}
@@ -105,14 +108,14 @@ button,input,select{font:inherit;color:inherit}
 .pv p{margin:0;color:var(--mute);font-size:14px}
 .empty b{display:block;font:700 24px 'Space Grotesk',sans-serif;margin-bottom:4px}
 .empty span{color:var(--mute)}
-.bulk{max-width:470px;margin:12px auto 0;padding:14px 16px;border-radius:16px;background:color-mix(in srgb,var(--c) 14%,var(--pan));border:1px solid color-mix(in srgb,var(--c) 55%,var(--line))}
+.bulk{flex:none;width:100%;max-width:470px;margin:0 auto;padding:14px 16px;border-radius:16px;background:color-mix(in srgb,var(--c) 14%,var(--pan));border:1px solid color-mix(in srgb,var(--c) 55%,var(--line))}
 .bulk p{margin:0 0 10px}
 .side h2{margin:0 0 12px;font-size:22px}
 .chips{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
 .chip{position:relative;display:flex;align-items:center;gap:10px;min-height:52px;padding:8px 14px;border-radius:14px;background:var(--pan);border:1px solid var(--line);cursor:pointer;text-align:left;transition:border-color .15s,background-color .15s}
 .chip:hover{border-color:var(--c);background:color-mix(in srgb,var(--c) 10%,var(--pan))}
 .chip i{width:12px;height:12px;border-radius:50%;flex:none;background:var(--c);box-shadow:0 0 12px var(--c)}
-.chip .nm{flex:1;font-weight:500;line-height:1.2;overflow-wrap:anywhere}
+.chip .nm{flex:1;font-weight:500;line-height:1.2;overflow-wrap:break-word}
 .chip .n{font:600 15px 'Space Grotesk',sans-serif;color:var(--mute);font-variant-numeric:tabular-nums}
 .chip kbd{position:absolute;top:-7px;right:-5px;font:600 11px Inter,sans-serif;padding:1px 5px;border-radius:6px;background:var(--line);color:var(--mute)}
 .chip.mute{background:transparent}
@@ -125,28 +128,58 @@ button,input,select{font:inherit;color:inherit}
 .qadd h3{margin:0 0 10px;font-size:18px}
 .qrow{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .qrow+.qrow{margin-top:8px}
-.qrow input[type=text],.qrow #qName,.qrow select{flex:1 1 180px;min-height:44px;padding:0 12px;border-radius:12px;border:1px solid var(--line);background:var(--bg);font-size:16px}
+.qrow #qName{flex:2 1 160px}
+.qrow select{flex:1 1 120px}
+.qrow #qName,.qrow select{min-height:44px;padding:0 12px;border-radius:12px;border:1px solid var(--line);background:var(--bg);font-size:16px}
 .qchk{display:flex;align-items:center;gap:8px;min-height:44px;color:var(--mute);font-size:14px;cursor:pointer}
 .qchk input{width:20px;height:20px;accent-color:var(--acc)}
 @media(hover:none){.chip kbd,.keys{display:none}}
 .flyer{position:fixed;z-index:50;pointer-events:none;display:flex;align-items:center;gap:12px;padding:14px;border-radius:22px;background:var(--pan2);border:1px solid var(--c);box-shadow:0 0 34px -6px var(--c);overflow:hidden;will-change:transform}
 .flyer b{font-size:20px;white-space:nowrap}
 .mini{position:fixed;z-index:50;width:44px;height:56px;border-radius:9px;pointer-events:none;background:color-mix(in srgb,var(--c) 35%,var(--pan2));border:1px solid var(--c);box-shadow:0 0 18px -4px var(--c);will-change:transform}
+/* geniş ekranda her şey tek sayfa: küre solda, sağda aktif sekme, taşan kısım kendi içinde kayar */
+@media(min-width:1000px){
+html,body{overflow:hidden}
+body{display:flex;flex-direction:column}
+.app{flex:1;min-height:0;grid-template-columns:minmax(260px,1fr) minmax(0,2.4fr);padding:10px 16px}
+.hub{height:auto;min-height:0}
+.view{min-height:0;overflow:auto;overscroll-behavior:contain}
+.sortv{grid-template-columns:minmax(290px,340px) minmax(0,1fr);overflow:hidden}
+.stage{min-height:0}
+.card{flex:0 1 auto;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+.pv{flex:1 1 auto;min-height:0;max-height:none!important}
+.side{min-height:0;overflow:auto;padding-right:4px}
+.side h2{font-size:18px;margin:0 0 6px}
+.chips{grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:6px}
+.chip{min-height:38px;padding:4px 9px;gap:7px;border-radius:11px;font-size:13px;line-height:1.15}
+.chip i{width:9px;height:9px}
+.chip .n{font-size:13px}
+.grp{padding:8px}
+.gch{grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:6px;margin-top:6px}
+.keys{margin-top:6px}
+.qadd{margin-top:8px;padding:8px 10px}
+.qadd .qchk{min-height:32px}
+.qrow #qName,.qrow select{min-height:40px}
+.card .btn{min-height:38px;padding:0 12px;font-size:14px}
+.who b{font-size:18px}
+.av{width:44px;height:44px;font-size:16px}
+.foldv,.accv{padding:0 4px 24px}
+}
 </style>
-<main>
-<section id="vSort" class="sortv">
-  <div class="stage">
+<main class="app">
     <div class="hub" id="hub">
-      <canvas id="cv" aria-label="Kayıt küresi: her nokta bir kayıt, dokununca açılır"></canvas>
-      <div class="lbls" id="lbls"></div>
-      <div class="tally"><span class="num" id="nDone">0</span><span>/ <b id="nAll">0</b> ayrıldı · <b id="nLeft">0</b> bekliyor</span><small>Noktaya dokun · iki parmakla yakınlaştır</small></div>
-      <div class="zoom">
-        <button type="button" id="zIn" aria-label="Yakınlaştır">+</button>
-        <button type="button" id="zOut" aria-label="Uzaklaştır">&minus;</button>
-        <button type="button" id="zBig" aria-label="Küreyi büyüt" aria-pressed="false"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M11 2h5v5M7 16H2v-5M16 2l-6 6M2 16l6-6"/></svg></button>
-      </div>
-      <div class="peek" id="peek" hidden></div>
+    <canvas id="cv" aria-label="Kayıt küresi: her nokta bir kayıt, dokununca açılır"></canvas>
+    <div class="lbls" id="lbls"></div>
+    <div class="tally"><span class="num" id="nDone">0</span><span>/ <b id="nAll">0</b> ayrıldı · <b id="nLeft">0</b> bekliyor</span><small>Noktaya dokun · iki parmakla yakınlaştır</small></div>
+    <div class="zoom">
+      <button type="button" id="zIn" aria-label="Yakınlaştır">+</button>
+      <button type="button" id="zOut" aria-label="Uzaklaştır">&minus;</button>
+      <button type="button" id="zBig" aria-label="Küreyi büyüt" aria-pressed="false"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M11 2h5v5M7 16H2v-5M16 2l-6 6M2 16l6-6"/></svg></button>
     </div>
+    <div class="peek" id="peek" hidden></div>
+  </div>
+<section id="vSort" class="view sortv">
+  <div class="stage">
     <article class="card" id="card"></article>
     <div class="bulk" id="bulk" hidden></div>
   </div>
@@ -155,22 +188,18 @@ button,input,select{font:inherit;color:inherit}
     <div class="chips" id="chips"></div>
     <p class="keys">Klavye: 1-9 kategori, X gereksiz, S sonra, Z geri al</p>
     <form class="qadd" id="qAdd">
-      <h3>Yeni kategori</h3>
       <div class="qrow">
-        <input id="qName" maxlength="30" placeholder="Kategori adı (ör. Seyahat)" aria-label="Yeni kategori adı" autocomplete="off">
+        <input id="qName" maxlength="30" placeholder="Yeni kategori adı" aria-label="Yeni kategori adı" autocomplete="off">
+        <select id="qParent" aria-label="Üst kategori"></select>
         <button class="btn" type="submit">Ekle</button>
       </div>
-      <div class="qrow">
-        <select id="qParent" aria-label="Üst kategori"></select>
-        <label class="qchk"><input type="checkbox" id="qMove" checked> Bu kartı da buraya at</label>
-      </div>
+      <label class="qchk"><input type="checkbox" id="qMove" checked> Bu kartı da yeni kategoriye at</label>
     </form>
   </div>
 </section>
 
 <style>
-.foldv{max-width:1240px;margin:0 auto;padding:4px 16px 48px}
-.foldv .hub{margin-bottom:16px}
+.foldv{padding:0 0 32px}
 .tools{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
 .tools input,.add input,.box input,.box select,.it select{min-height:44px;padding:0 12px;border-radius:12px;border:1px solid var(--line);background:var(--pan);font-size:16px}
 .tools input{flex:1 1 220px}
@@ -206,7 +235,7 @@ button,input,select{font:inherit;color:inherit}
 .lb{display:block;font-size:14px;color:var(--mute)}
 .small{font-size:13px;color:var(--mute)}
 </style>
-<section id="vFold" class="foldv" hidden>
+<section id="vFold" class="view foldv" hidden>
   <div class="tools">
     <input id="q" type="search" placeholder="Ara: hesap ya da açıklama (ör. tarif)" aria-label="Kayıtlarda ara">
     <button class="btn" id="bNew" type="button">+ Yeni kategori</button>
@@ -219,8 +248,7 @@ button,input,select{font:inherit;color:inherit}
   <div class="det" id="det"></div>
 </section>
 <style>
-.accv{max-width:1240px;margin:0 auto;padding:4px 16px 48px}
-.accv .hub{margin-bottom:16px}
+.accv{padding:0 0 32px}
 .acctools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:6px}
 .acctools input[type=search]{flex:1 1 220px;min-height:44px;padding:0 12px;border-radius:12px;border:1px solid var(--line);background:var(--pan);font-size:16px}
 .acc{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}
@@ -231,7 +259,7 @@ button,input,select{font:inherit;color:inherit}
 .acc .go{background:color-mix(in srgb,var(--c) 22%,var(--pan2));border-color:var(--c);color:var(--ink)}
 @media(max-width:560px){.acc{grid-template-columns:auto minmax(0,1fr)}.acc .acts{grid-column:1/-1;justify-content:flex-start}}
 </style>
-<section id="vAcc" class="accv" hidden>
+<section id="vAcc" class="view accv" hidden>
   <div class="acctools">
     <input id="aq" type="search" placeholder="Hesap ara" aria-label="Hesap ara">
     <label class="qchk"><input type="checkbox" id="aOnly" checked> Sadece kategorisizi olanlar</label>
@@ -361,7 +389,7 @@ function tick(){
 const hub = $('hub'), cv = $('cv'), lblsEl = $('lbls'), peekEl = $('peek');
 let GL = false, renderer, scene, camera, group, mat, geo, pts, kScale = 1, zoom = 1, W = 0, H = 0;
 let pIdx = new Map(), kItem = [], cur = null, tgt = null, moving = false, lastAct = 0, dragging = false, centers = {}, pri = null;
-const R_IN = 1.9, R_OUT = 2.35;
+const R_IN = 1.9, R_OUT = 2.35, WIDE = matchMedia('(min-width:1000px)');
 const VS = `
 attribute vec3 aCol; attribute float aSize; attribute float aA;
 uniform float uT; uniform float uPR; uniform float uK;
@@ -549,8 +577,10 @@ function syncCont(){
 }
 function renderLabels(){
   frameN++;
+  const showCont = WIDE.matches || hub.classList.contains('big');   // telefonda küçük kürede etiketler kalabalık yapar
   for (const id in contEls) {
     const ce = centers[id], el = contEls[id]; if (!ce) continue;
+    if (!showCont) { if (el.style.opacity !== '0') el.style.opacity = 0; continue; }
     const [x, y, f] = proj(ce[0] * 2.08, ce[1] * 2.08, ce[2] * 2.08);
     el.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-50%)`;
     el.style.opacity = Math.max(0, Math.min(1, (f - .15) * 3)).toFixed(2);
@@ -655,7 +685,6 @@ $('zBig').addEventListener('click', () => {
   const big = hub.classList.toggle('big');
   $('zBig').setAttribute('aria-label', big ? 'Küreyi küçült' : 'Küreyi büyüt');
   $('zBig').setAttribute('aria-pressed', big);
-  if (big) hub.scrollIntoView({behavior:RM ? 'auto' : 'smooth', block:'start'});
 });
 
 // ---------- Ayıkla ekranı ----------
@@ -683,7 +712,7 @@ const chipFor = id => chipsEl.querySelector(`[data-c="${CSS.escape(id)}"]`);
 function renderTally(){
   const all = S.items.length, done = S.items.filter(i => i.c).length;
   $('nAll').textContent = all; $('nLeft').textContent = all - done;
-  $('sub').textContent = `Instagram kaydedilenler · ${all} kayıt`;
+  $('sub').textContent = `${all} kayıt`;
   $('demo').hidden = !S.demo;
   if (G && !RM) { const o = {v:shownDone}; G.to(o, {v:done, duration:.6, ease:'power1.out', onUpdate:() => $('nDone').textContent = Math.round(o.v)}); }
   else $('nDone').textContent = done;
@@ -701,7 +730,7 @@ function renderCard(enter){
       ${it.cap ? `<p class="cap">${esc(it.cap)}</p>` : ''}
       <p class="hint">${n > 1 ? `Bu hesaptan <b>${n}</b> kategorisiz kayıt var` : 'Bu hesaptan tek kayıt kaldı'}</p>
       <div class="row"><a class="btn ghost" href="${esc(it.url)}" target="_blank" rel="noopener">Instagram'da aç</a>
-      <button class="btn ghost" type="button" data-a="auto" aria-pressed="${S.autoPv !== false}">Oto önizleme: ${S.autoPv !== false ? 'açık' : 'kapalı'}</button>
+      <button class="btn ghost" type="button" data-a="auto" aria-pressed="${S.autoPv !== false}">Oto önizleme${S.autoPv !== false ? '' : ' kapalı'}</button>
       ${S.autoPv === false ? '<button class="btn ghost" type="button" data-a="pv">Önizleme</button>' : ''}
       <button class="btn ghost" type="button" data-a="skip">Sonra</button>
       <button class="btn ghost" type="button" data-a="undo"${hist.length ? '' : ' disabled'}>Geri al</button></div>
@@ -910,7 +939,7 @@ function showBackup(){
   box.onclick = async e => {
     const k = e.target.dataset.k;
     if (e.target.dataset.d === 'no') closeDlg();
-    if (k === 'dl') { try { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data], {type:'application/json'})); a.download = 'kayit-ayirici-yedek.json'; document.body.appendChild(a); a.click(); a.remove(); msg('İndirme başlatıldı. Açılmadıysa panoya kopyala.'); } catch(er) { msg('İndirme açılmadı, panoya kopyala.'); } }
+    if (k === 'dl') { try { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data], {type:'application/json'})); a.download = 'ikd-yedek.json'; document.body.appendChild(a); a.click(); a.remove(); msg('İndirme başlatıldı. Açılmadıysa panoya kopyala.'); } catch(er) { msg('İndirme açılmadı, panoya kopyala.'); } }
     if (k === 'cp') { try { await navigator.clipboard.writeText(data); msg('Panoya kopyalandı.'); } catch(er) { msg('Kopyalanamadı.'); } }
     if (k === 'wipe') ask({title:'Her şey silinsin mi?', text:'Kayıtlar ve kategoriler sıfırlanır. Önce yedek almanı öneririm.', ok:'Sil', danger:true, then:() => {
       S = {items:[], cats:DEF_CATS.map(c => ({...c})), demo:false, sound:S.sound}; hist = []; save(); rebuildAll(); }});
@@ -1054,10 +1083,6 @@ let toastT = 0;
 function toast(t){ const el = $('toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('on'), 2600); }
 function rebuildAll(){ buildSphere(); renderChips(); fillParents(); renderTally(); renderCard(true); refreshFolds(); hideBulk(); }
 function setTab(v){   // 'sort' | 'fold' | 'acc'
-  // küre her sekmede görünsün: aynı canvas sekmeye taşınır, WebGL bağlamı korunur
-  if (v === 'fold') $('vFold').insertBefore(hub, $('vFold').firstChild);
-  else if (v === 'acc') $('vAcc').insertBefore(hub, $('vAcc').firstChild);
-  else cardEl.parentNode.insertBefore(hub, cardEl);
   $('vSort').hidden = v !== 'sort'; $('vFold').hidden = v !== 'fold'; $('vAcc').hidden = v !== 'acc';
   $('tSort').classList.toggle('on', v === 'sort'); $('tFold').classList.toggle('on', v === 'fold'); $('tAcc').classList.toggle('on', v === 'acc');
   if (v === 'fold') { renderFolds(); renderDet(); }
@@ -1121,6 +1146,7 @@ $('accList').addEventListener('click', e => { const b = e.target.closest('[data-
 dlg.addEventListener('click', e => { if (e.target === dlg) closeDlg(); });
 addEventListener('keydown', e => {
   if (e.key === 'Escape' && !dlg.hidden) { closeDlg(); return; }
+  if (e.key === 'Escape' && hub.classList.contains('big')) { $('zBig').click(); return; }
   if (!dlg.hidden || $('vSort').hidden || e.metaKey || e.ctrlKey || e.altKey || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
   const k = e.key.toLowerCase();
   if (/^[1-9]$/.test(k) && keyMap[+k - 1]) sortCurrent(keyMap[+k - 1]);
