@@ -26,5 +26,5 @@
 APK kurulduktan sonra Instagram'da bir gönderide **Paylaş → IKD** seçince link otomatik eklenir.
 
 ## Güncelleme yaparken
-- `sw.js` içindeki `CACHE_NAME` değerini bir artır: `kayit-ayirici-v5` → `kayit-ayirici-v6`.
+- `sw.js` içindeki `CACHE_NAME` değerini bir artır: `kayit-ayirici-v6` → `kayit-ayirici-v7`.
 - Kayıtların telefonda (localStorage) durur. Güncelleme öncesi **Yedek → Dosya olarak indir** yapmak iyi alışkanlık.

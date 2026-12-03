@@ -1,6 +1,6 @@
 // IKD service worker
 // ÖNEMLİ: index.html veya başka bir dosyayı her güncellediğinde CACHE_NAME'i bir artır (v1 → v2 → v3 ...)
-const CACHE_NAME = 'kayit-ayirici-v5';
+const CACHE_NAME = 'kayit-ayirici-v6';
 
 const CORE = [
   './',
@@ -37,7 +37,7 @@ self.addEventListener('fetch', e => {
   // Sayfa açılışı (Paylaş menüsünden ?url=... ile gelenler dahil): önce ağ, yoksa önbellek
   if (req.mode === 'navigate') {
     e.respondWith(
-      fetch(req)
+      fetch(req, {cache: 'no-cache'})   // her açılışta sunucuyu kontrol et: yeni sürüm hemen görünür
         .then(res => { const copy = res.clone(); caches.open(CACHE_NAME).then(c => c.put('./index.html', copy)); return res; })
         .catch(() => caches.match('./index.html'))
     );
