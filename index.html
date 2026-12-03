@@ -1,0 +1,959 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#121016">
+<title>Kayıt Ayırıcı</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE gündelik araç, oyunbaz ama sakin
+   IDEA postane ayırma odası: ayrılmamış mektup bulutu, sayaçlı gözler
+   PICTURE particle sphere: her kayıt bir nokta, ayrıldıkça kategori rengine döner
+   COLOUR gece mürekkebi zemin, gri noktalar, her kategori kendi canlı rengi
+   TYPE Space Grotesk sayılar ve başlık + Inter metin
+   LAYOUT telefon: başlık, küre+kart, chip'ler; laptop: küre+kart solda, chip'ler sağda */
+:root{color-scheme:dark;--bg:#121016;--pan:#1b1821;--pan2:#241f2c;--line:#2f2a38;--ink:#f4f0f8;--mute:#a7a1b2;--acc:#ff7a59}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+button,input,select{font:inherit;color:inherit}
+.num,h1,h2,h3{font-family:'Space Grotesk',Inter,sans-serif;letter-spacing:-.02em}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 16px;border-radius:12px;border:1px solid transparent;background:var(--acc);color:#1a0d08;font-weight:600;cursor:pointer;text-decoration:none;white-space:nowrap}
+.btn.ghost{background:var(--pan2);border-color:var(--line);color:var(--ink);font-weight:500}
+.btn.danger{background:#ff4d5e;color:#fff}
+.btn:disabled{opacity:.4;cursor:default}
+.btn:focus-visible,.chip:focus-visible,.fold:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+.row.end{justify-content:flex-end}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;max-width:1240px;margin:0 auto;padding:18px 16px 8px}
+.top h1{margin:0;font-size:clamp(28px,4vw,38px);line-height:1.05}
+.top p{margin:2px 0 0;color:var(--mute);font-size:14px}
+.demo{max-width:1240px;margin:0 auto;padding:0 16px;color:var(--mute);font-size:13px}
+.tabs{display:flex;gap:6px;max-width:1240px;margin:10px auto 6px;padding:0 16px}
+.tabs button{min-height:40px;padding:0 18px;border-radius:999px;border:1px solid var(--line);background:transparent;cursor:pointer;font-weight:500}
+.tabs button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+</style>
+<header class="top">
+  <div><h1>Kayıt Ayırıcı</h1><p id="sub">Instagram kaydedilenler</p></div>
+  <div class="row">
+    <label class="btn" for="file">İçe aktar</label>
+    <input id="file" type="file" accept=".json,application/json" multiple hidden>
+    <button class="btn ghost" id="bBackup" type="button">Yedek</button>
+    <button class="btn ghost" id="bSound" type="button">Ses açık</button>
+  </div>
+</header>
+<p class="demo" id="demo">Örnek veri: hesap adları uydurma. Instagram'dan gelen <b>saved_posts.json</b> dosyasını İçe aktar ile yükleyince gerçek kayıtların gelir.</p>
+<nav class="tabs">
+  <button id="tSort" class="on" type="button">Ayıkla</button>
+  <button id="tFold" type="button">Klasörler</button>
+</nav>
+
+<style>
+.sortv{display:grid;gap:22px;max-width:1240px;margin:0 auto;padding:0 16px 40px}
+@media(min-width:900px){.sortv{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);align-items:start}.side{position:sticky;top:12px;padding-top:24px}}
+.hub{position:relative;height:clamp(230px,36vh,420px);background:radial-gradient(circle at 50% 50%,#2a2333 0,transparent 58%)}
+.hub canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}
+@media(min-width:900px){.hub{height:clamp(380px,54vh,580px)}.card{margin-top:-28px}}
+.hub.big{height:min(80svh,780px)}
+.lbls{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+.cl,.ul{position:absolute;left:0;top:0;white-space:nowrap;will-change:transform}
+.cl{opacity:0}
+.cl{display:flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;background:color-mix(in srgb,var(--c) 24%,#121016d0);border:1px solid var(--c);font-size:13px;font-weight:600;color:#fff;z-index:2}
+.cl i{width:8px;height:8px;border-radius:50%;background:var(--c)}
+.cl b{font-family:'Space Grotesk',sans-serif}
+.ul{visibility:hidden;pointer-events:auto;cursor:pointer;height:42px;padding:3px 8px;border:0;border-left:3px solid var(--c);border-radius:8px;background:#1d1925ee;color:#f1ecf6;font-size:13px;line-height:1.25;text-align:left;overflow:hidden;box-shadow:0 6px 16px -8px #000}
+.ul b{display:block;font-weight:600;overflow:hidden;text-overflow:ellipsis}
+.ul span{display:block;color:var(--mute)}
+.zoom{position:absolute;right:0;top:50%;transform:translateY(-50%);display:grid;gap:6px;z-index:3}
+.zoom button{display:grid;place-items:center;width:44px;height:44px;border-radius:12px;background:#1b1821e0;border:1px solid var(--line);cursor:pointer;font-size:22px;line-height:1}
+.zoom button[aria-pressed=true]{border-color:var(--acc);color:var(--acc)}
+.peek{position:absolute;right:52px;top:8px;z-index:4;width:min(300px,calc(100% - 60px));padding:14px;border-radius:16px;background:var(--pan);border:1px solid var(--c,var(--line));box-shadow:0 18px 40px -18px #000}
+.peek .who b{font-size:16px}
+.peek .x{position:absolute;right:4px;top:4px;width:40px;height:40px;border:0;background:none;cursor:pointer;font-size:22px;color:var(--mute)}
+.tag{display:inline-flex;align-items:center;gap:6px;margin:10px 0;padding:3px 10px;border-radius:999px;background:color-mix(in srgb,var(--c) 22%,transparent);font-size:13px}
+.tag i{width:8px;height:8px;border-radius:50%;background:var(--c)}
+.tally{position:absolute;left:4px;top:8px;z-index:3;pointer-events:none;text-shadow:0 1px 8px #121016,0 0 2px #121016}
+.tally .num{display:block;font-size:clamp(40px,7vw,64px);font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
+.tally span{color:var(--mute);font-size:14px}
+.tally small{display:block;color:var(--mute);font-size:13px;opacity:.8}
+.card{position:relative;z-index:2;max-width:470px;margin:-56px auto 0;padding:18px;border-radius:22px;background:var(--pan);border:1px solid var(--line);box-shadow:0 22px 40px -24px #000}
+.who{display:flex;align-items:center;gap:14px}
+.who b{display:block;font-size:20px;line-height:1.2;overflow-wrap:anywhere}
+.meta{color:var(--mute);font-size:14px}
+.av{width:52px;height:52px;border-radius:50%;display:grid;place-items:center;flex:none;font:700 18px 'Space Grotesk',sans-serif;color:#fff}
+.av.s{width:36px;height:36px;font-size:13px}
+.hint{margin:12px 0 14px;color:var(--mute);font-size:15px}
+.hint b{color:var(--ink)}
+.pv{margin-top:12px}
+.pv:empty{display:none}
+.pv p{margin:0;color:var(--mute);font-size:14px}
+.empty b{display:block;font:700 24px 'Space Grotesk',sans-serif;margin-bottom:4px}
+.empty span{color:var(--mute)}
+.bulk{max-width:470px;margin:12px auto 0;padding:14px 16px;border-radius:16px;background:color-mix(in srgb,var(--c) 14%,var(--pan));border:1px solid color-mix(in srgb,var(--c) 55%,var(--line))}
+.bulk p{margin:0 0 10px}
+.side h2{margin:0 0 12px;font-size:22px}
+.chips{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.chip{position:relative;display:flex;align-items:center;gap:10px;min-height:52px;padding:8px 14px;border-radius:14px;background:var(--pan);border:1px solid var(--line);cursor:pointer;text-align:left;transition:border-color .15s,background-color .15s}
+.chip:hover{border-color:var(--c);background:color-mix(in srgb,var(--c) 10%,var(--pan))}
+.chip i{width:12px;height:12px;border-radius:50%;flex:none;background:var(--c);box-shadow:0 0 12px var(--c)}
+.chip .nm{flex:1;font-weight:500;line-height:1.2;overflow-wrap:anywhere}
+.chip .n{font:600 15px 'Space Grotesk',sans-serif;color:var(--mute);font-variant-numeric:tabular-nums}
+.chip kbd{position:absolute;top:-7px;right:-5px;font:600 11px Inter,sans-serif;padding:1px 5px;border-radius:6px;background:var(--line);color:var(--mute)}
+.chip.mute{background:transparent}
+.grp{grid-column:1/-1;padding:10px;border-radius:16px;border:1px solid color-mix(in srgb,var(--c) 40%,var(--line));background:color-mix(in srgb,var(--c) 6%,var(--bg))}
+.ghead{display:flex;justify-content:space-between;padding:0 4px;font-weight:600}
+.ghead .n{font:600 15px 'Space Grotesk',sans-serif;color:var(--mute)}
+.gch{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin-top:8px}
+.keys{color:var(--mute);font-size:13px;margin:14px 0 0}
+@media(hover:none){.chip kbd,.keys{display:none}}
+.flyer{position:fixed;z-index:50;pointer-events:none;display:flex;align-items:center;gap:12px;padding:14px;border-radius:22px;background:var(--pan2);border:1px solid var(--c);box-shadow:0 0 34px -6px var(--c);overflow:hidden;will-change:transform}
+.flyer b{font-size:20px;white-space:nowrap}
+.mini{position:fixed;z-index:50;width:44px;height:56px;border-radius:9px;pointer-events:none;background:color-mix(in srgb,var(--c) 35%,var(--pan2));border:1px solid var(--c);box-shadow:0 0 18px -4px var(--c);will-change:transform}
+</style>
+<main>
+<section id="vSort" class="sortv">
+  <div class="stage">
+    <div class="hub" id="hub">
+      <canvas id="cv" aria-label="Kayıt küresi: her nokta bir kayıt, dokununca açılır"></canvas>
+      <div class="lbls" id="lbls"></div>
+      <div class="tally"><span class="num" id="nDone">0</span><span>/ <b id="nAll">0</b> ayrıldı · <b id="nLeft">0</b> bekliyor</span><small>Noktaya dokun · iki parmakla yakınlaştır</small></div>
+      <div class="zoom">
+        <button type="button" id="zIn" aria-label="Yakınlaştır">+</button>
+        <button type="button" id="zOut" aria-label="Uzaklaştır">&minus;</button>
+        <button type="button" id="zBig" aria-label="Küreyi büyüt" aria-pressed="false"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M11 2h5v5M7 16H2v-5M16 2l-6 6M2 16l6-6"/></svg></button>
+      </div>
+      <div class="peek" id="peek" hidden></div>
+    </div>
+    <article class="card" id="card"></article>
+    <div class="bulk" id="bulk" hidden></div>
+  </div>
+  <div class="side">
+    <h2>Nereye?</h2>
+    <div class="chips" id="chips"></div>
+    <p class="keys">Klavye: 1-9 kategori, X gereksiz, S sonra, Z geri al</p>
+  </div>
+</section>
+
+<style>
+.foldv{max-width:1240px;margin:0 auto;padding:4px 16px 48px}
+.foldv .hub{margin-bottom:16px}
+.tools{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
+.tools input,.add input,.box input,.box select,.it select{min-height:44px;padding:0 12px;border-radius:12px;border:1px solid var(--line);background:var(--pan);font-size:16px}
+.tools input{flex:1 1 220px}
+.add{display:flex;gap:8px;margin-bottom:18px}
+.add input{flex:1}
+.folds{display:grid;grid-template-columns:repeat(auto-fill,minmax(165px,1fr));gap:12px}
+.fold{position:relative;display:grid;align-content:space-between;gap:10px;min-height:128px;padding:18px 16px 14px;border-radius:18px;background:var(--pan);border:1px solid var(--line);text-align:left;cursor:pointer;overflow:hidden}
+.fold::before{content:"";position:absolute;inset:0 0 auto 0;height:6px;background:var(--c)}
+.fold.on{border-color:var(--c);background:color-mix(in srgb,var(--c) 9%,var(--pan))}
+.fold b{font-weight:600}
+.fn{font:700 36px/1 'Space Grotesk',sans-serif;font-variant-numeric:tabular-nums}
+.fs{color:var(--mute);font-size:13px}
+.det{margin-top:22px}
+.det h3{margin:0;font-size:26px}
+.dh{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding-bottom:10px;border-bottom:1px solid var(--line)}
+.dh span{color:var(--mute)}
+.list{list-style:none;margin:0;padding:0}
+.it{display:grid;grid-template-columns:auto minmax(0,1fr) auto minmax(0,170px);align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
+.iu b{display:block;overflow-wrap:anywhere}
+.iu span{color:var(--mute);font-size:13px}
+.btn.sm{min-height:40px;padding:0 12px}
+@media(max-width:560px){.it{grid-template-columns:auto minmax(0,1fr) auto}.it select{grid-column:2/-1}}
+.toast{position:fixed;left:50%;bottom:20px;z-index:60;transform:translate(-50%,30px);opacity:0;padding:12px 18px;border-radius:14px;background:var(--ink);color:var(--bg);font-weight:500;pointer-events:none;transition:.25s;max-width:calc(100% - 32px)}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+.dlg{position:fixed;inset:0;z-index:70;display:grid;place-items:center;padding:16px;background:#0008}
+.dlg[hidden]{display:none}
+.box{width:min(420px,100%);padding:20px;border-radius:20px;background:var(--pan);border:1px solid var(--line)}
+.box h3{margin:0 0 8px;font-size:22px}
+.box p{margin:0 0 14px;color:var(--mute)}
+.box input,.box select{width:100%;margin-bottom:14px}
+.lb{display:block;font-size:14px;color:var(--mute)}
+.small{font-size:13px;color:var(--mute)}
+</style>
+<section id="vFold" class="foldv" hidden>
+  <div class="tools">
+    <input id="q" type="search" placeholder="Hesap ara (ör. futbol)" aria-label="Hesap ara">
+    <button class="btn" id="bNew" type="button">+ Yeni kategori</button>
+  </div>
+  <form class="add" id="fAdd">
+    <input id="link" type="url" placeholder="Instagram linki yapıştır" aria-label="Instagram linki">
+    <button class="btn ghost" type="submit">Ekle</button>
+  </form>
+  <div class="folds" id="folds"></div>
+  <div class="det" id="det"></div>
+</section>
+</main>
+<div class="toast" id="toast" role="status"></div>
+<div class="dlg" id="dlg" hidden><div class="box" id="box" role="dialog" aria-modal="true"></div></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+<script>
+{
+// ---------- Temel ayarlar ----------
+const G = window.gsap || null;
+const RM = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const KEY = 'kayitAyirici.v1';
+const GREY_HEX = '#8a8496';
+const PALETTE = ['#57d0ff','#ff8fd1','#b6e35a','#8c7bff','#5ee0a0','#ffb86b'];
+const RX = /instagram\.com\/(?:([A-Za-z0-9._]+)\/)?(p|reel|reels|tv)\/([A-Za-z0-9_-]+)/;
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let seed = 7;
+const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+
+const DEF_CATS = [
+  {id:'claude', name:'Claude', color:'#e07b54'},
+  {id:'claude-genel', name:'Genel', parent:'claude', color:'#ff8a5c'},
+  {id:'claude-egitim', name:'Eğitim', parent:'claude', color:'#f4b259'},
+  {id:'claude-3d', name:'3D Building', parent:'claude', color:'#d35d3a'},
+  {id:'web', name:'Web sayfası', color:'#4f8cff'},
+  {id:'grafik', name:'Grafik tasarım', color:'#c86bfa'},
+  {id:'film', name:'Film', color:'#ff5d6c'},
+  {id:'muzik', name:'Müzik', color:'#2ec4b6'},
+  {id:'futbol', name:'Futbol', color:'#46c45a'},
+  {id:'araba', name:'Araba', color:'#ff9f1c'},
+  {id:'yemek', name:'Yemek', color:'#ffd93d'},
+  {id:'dua', name:'Dua', color:'#a9bcff'},
+  {id:'gereksiz', name:'Gereksiz', color:'#6b6577', fixed:true}
+];
+
+// ---------- Örnek veri (uydurma hesaplar) ----------
+function demo(){
+  seed = 11;
+  const A = [['futbol.anlari','futbol',22],['golvizyon','futbol',9],['dua.kapisi','dua',16],['huzur.satirlari','dua',7],
+    ['ev.yemekleri.tr','yemek',14],['lezzet.defteri','yemek',6],['garaj.hikayeleri','araba',10],['klasik.teker','araba',5],
+    ['grafik.atolye','grafik',12],['tipografi.gunlugu','grafik',6],['web.ilham.tr','web',11],['arayuz.vitrini','web',8],
+    ['sinema.karesi','film',9],['plak.sesi','muzik',8],['ai.prompt.lab','claude-genel',13],['claude.ders.notlari','claude-egitim',9],
+    ['yapi.3d.studyo','claude-3d',7],['karisik.akis','',8]];
+  const B = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+  const items = [];
+  A.forEach(([u, hint, n]) => {
+    for (let k = 0; k < n; k++) {
+      let code = ''; for (let j = 0; j < 11; j++) code += B[Math.floor(rnd() * 62)];
+      const t = rnd() < .42 ? 'reel' : 'p';
+      items.push({id:code, u, url:`https://www.instagram.com/${t}/${code}/`, ts:Math.floor(1672531200 + rnd() * 123465600), c: hint && rnd() < .22 ? hint : null});
+    }
+  });
+  return {items, cats: DEF_CATS.map(c => ({...c})), demo:true, sound:true};
+}
+
+// ---------- Durum ----------
+let S = null;
+try { S = JSON.parse(localStorage.getItem(KEY)); } catch(e) {}
+if (!S || !Array.isArray(S.items) || !Array.isArray(S.cats)) S = demo();
+let hist = [];                 // geri alma yığını
+const skipped = new Set();     // "Sonra" denenler
+const declined = new Set();    // toplu ayırma reddedilen hesaplar
+let saveT = 0, openF = null, limit = 150, busy = false;
+function save(){ clearTimeout(saveT); saveT = setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e) {} }, 200); }
+
+const cat = id => S.cats.find(c => c.id === id);
+const kids = id => S.cats.filter(c => c.parent === id);
+const tops = () => [...S.cats.filter(c => !c.parent && c.id !== 'gereksiz'), cat('gereksiz')].filter(Boolean);
+const colorOf = id => (id && cat(id)) ? cat(id).color : GREY_HEX;
+function leaves(){ const o = []; tops().forEach(c => { const k = kids(c.id); k.length ? o.push(...k) : o.push(c); }); return o; }
+function counts(){ const m = {}; S.items.forEach(i => { const k = i.c || '__none'; m[k] = (m[k] || 0) + 1; }); return m; }
+function queue(){
+  const un = S.items.filter(i => !i.c), n = {};
+  un.forEach(i => n[i.u] = (n[i.u] || 0) + 1);
+  // en çok kaydedilen hesaplar önce: toplu ayırma daha çok işe yarar
+  return un.sort((a, b) => ((b.id === pri) - (a.id === pri)) || (skipped.has(a.id) - skipped.has(b.id)) || n[b.u] - n[a.u] || a.u.localeCompare(b.u) || b.ts - a.ts);
+}
+const current = () => queue()[0];
+function avatar(u, small){
+  let h = 0; for (const ch of u) h = (h * 31 + ch.charCodeAt(0)) | 0;
+  const a = Math.abs(h) % 360, b = (a + 50) % 360;
+  const ini = (u.replace(/[^a-z0-9]/gi, '').slice(0, 2) || '?').toUpperCase();
+  return `<span class="av${small ? ' s' : ''}" style="background:linear-gradient(135deg,hsl(${a} 70% 56%),hsl(${b} 65% 38%))">${esc(ini)}</span>`;
+}
+const kind = it => it.url.includes('/reel/') ? 'Reel' : it.url.includes('/tv/') ? 'Video' : 'Gönderi';
+const fmt = ts => new Date(ts * 1000).toLocaleDateString('tr-TR', {day:'numeric', month:'short', year:'numeric'});
+
+// ---------- Ses: kısa "tık" ----------
+let AC = null, lastClick = 0;
+function tick(){
+  if (!S.sound) return;
+  const now = performance.now(); if (now - lastClick < 28) return; lastClick = now;
+  try {
+    AC = AC || new (window.AudioContext || window.webkitAudioContext)();
+    const o = AC.createOscillator(), g = AC.createGain(), t = AC.currentTime;
+    o.type = 'triangle'; o.frequency.value = 1300 + Math.random() * 600;
+    g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(.12, t + .004); g.gain.exponentialRampToValueAtTime(.0001, t + .05);
+    o.connect(g).connect(AC.destination); o.start(t); o.stop(t + .06);
+  } catch(e) {}
+}
+
+// ---------- Three.js particle sphere ----------
+// Ayrılmamış kayıtlar dış kabukta gri bulut, ayrılanlar yüzeyde kendi kategorisinin "kıtasına" iner.
+const hub = $('hub'), cv = $('cv'), lblsEl = $('lbls'), peekEl = $('peek');
+let GL = false, renderer, scene, camera, group, mat, geo, pts, kScale = 1, zoom = 1, W = 0, H = 0;
+let pIdx = new Map(), kItem = [], cur = null, tgt = null, moving = false, lastAct = 0, dragging = false, centers = {}, pri = null;
+const R_IN = 1.9, R_OUT = 2.35;
+const VS = `
+attribute vec3 aCol; attribute float aSize; attribute float aA;
+uniform float uT; uniform float uPR; uniform float uK;
+varying vec3 vC; varying float vA;
+void main(){
+  vec3 p = position;
+  p += normalize(position) * sin(uT * .8 + position.y * 3.0) * .02; // hafif nefes
+  vec4 mv = modelViewMatrix * vec4(p, 1.0);
+  gl_PointSize = aSize * uPR * uK * (26.0 / -mv.z);
+  gl_Position = projectionMatrix * mv;
+  // arka yüzdeki noktalar sönük: derinlik hissi
+  vec3 c = (modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+  float facing = dot(normalize(mv.xyz - c), normalize(-mv.xyz));
+  vC = aCol; vA = aA * mix(.22, 1.0, smoothstep(-.25, .35, facing));
+}`;
+const FS = `
+varying vec3 vC; varying float vA;
+void main(){
+  float r = length(gl_PointCoord - .5);
+  if (r > .5) discard;
+  float a = pow(1.0 - r * 2.0, 1.6);
+  gl_FragColor = vec4(vC * a, a * vA);
+}`;
+const hexRgb = h => { const n = parseInt(h.slice(1), 16); return [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255]; };
+const look = c => c ? [hexRgb(colorOf(c)), 4.4, .95] : [hexRgb(GREY_HEX), 2.8, .38];
+const jit = k => { const x = Math.sin(k * 12.9898 + 78.233) * 43758.5453; return x - Math.floor(x); };
+const cross = (a, b) => [a[1]*b[2] - a[2]*b[1], a[2]*b[0] - a[0]*b[2], a[0]*b[1] - a[1]*b[0]];
+const norm = a => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+function fib(i, n){ const y = 1 - 2 * (i + .5) / n, r = Math.sqrt(Math.max(0, 1 - y * y)), th = i * 2.399963; return [Math.cos(th) * r, y, Math.sin(th) * r]; }
+function basis(c){ const a = Math.abs(c[1]) < .9 ? [0, 1, 0] : [1, 0, 0]; const u = norm(cross(a, c)); return [u, cross(c, u)]; }
+// c merkezinden ang radyan uzaklıkta, phi yönünde nokta
+function around(c, ang, phi){ const [u, v] = basis(c), s = Math.sin(ang), co = Math.cos(ang);
+  return [0, 1, 2].map(j => c[j] * co + (u[j] * Math.cos(phi) + v[j] * Math.sin(phi)) * s); }
+
+function calcCenters(){
+  centers = {};
+  const T = tops();
+  T.forEach((c, i) => {
+    const ce = fib(i, T.length); centers[c.id] = ce;
+    const ks = kids(c.id);   // alt kategoriler ana kıtanın etrafında
+    ks.forEach((k, j) => centers[k.id] = norm(around(ce, .42, j * 2 * Math.PI / ks.length + .5)));
+  });
+}
+function layout(){
+  if (!GL || !geo) return;
+  calcCenters();
+  const N = S.items.length, area = 4 * Math.PI * .5 / N, groups = {};
+  S.items.forEach(it => {
+    const k = pIdx.get(it.id); if (k == null) return;
+    if (!it.c) { const p = fib(k, N), R = R_OUT + (jit(k) - .5) * .2; tgt.set([p[0] * R, p[1] * R, p[2] * R], k * 3); return; }
+    (groups[it.c] = groups[it.c] || []).push(it);
+  });
+  Object.keys(groups).forEach(cid => {
+    let ce = centers[cid];
+    if (!ce) { const ks = kids(cid); ce = ks.length ? centers[ks[0].id] : [0, 1, 0]; }
+    const list = groups[cid], n = list.length, [u, v] = basis(ce);
+    const th = Math.acos(Math.max(-1, 1 - n * area / (2 * Math.PI)));   // kıtanın açısal yarıçapı
+    list.sort((x, y) => x.ts - y.ts || (x.id < y.id ? -1 : 1));
+    list.forEach((it, j) => {
+      const r = th * Math.sqrt((j + .5) / n), ph = j * 2.399963, s = Math.sin(r), co = Math.cos(r);
+      tgt.set([0, 1, 2].map(q => (ce[q] * co + (u[q] * Math.cos(ph) + v[q] * Math.sin(ph)) * s) * R_IN), pIdx.get(it.id) * 3);
+    });
+  });
+  if (RM) { cur.set(tgt); geo.attributes.position.needsUpdate = true; } else moving = true;
+  syncCont();
+}
+
+function initGL(){
+  try {
+    if (!window.THREE) return;
+    renderer = new THREE.WebGLRenderer({canvas:cv, antialias:true, alpha:true});
+    renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+    scene = new THREE.Scene();
+    camera = new THREE.PerspectiveCamera(45, 1, .1, 100); camera.position.z = 6.2;
+    group = new THREE.Group(); group.rotation.x = .35; scene.add(group);
+    mat = new THREE.ShaderMaterial({uniforms:{uT:{value:0}, uPR:{value:renderer.getPixelRatio()}, uK:{value:1}},
+      vertexShader:VS, fragmentShader:FS, transparent:true, depthWrite:false, blending:THREE.AdditiveBlending});
+    // atmosfer için sabit toz katmanı
+    const D = 220, dp = new Float32Array(D * 3), dc = new Float32Array(D * 3), ds = new Float32Array(D), da = new Float32Array(D);
+    for (let i = 0; i < D; i++) {
+      const p = fib(i, D), R = 2.7 + jit(i + 900) * .8;
+      dp.set([p[0] * R, p[1] * R, p[2] * R], i * 3); dc.set([.62, .55, .78], i * 3); ds[i] = 1.3 + jit(i); da[i] = .14;
+    }
+    const dg = new THREE.BufferGeometry();
+    dg.setAttribute('position', new THREE.BufferAttribute(dp, 3)); dg.setAttribute('aCol', new THREE.BufferAttribute(dc, 3));
+    dg.setAttribute('aSize', new THREE.BufferAttribute(ds, 1)); dg.setAttribute('aA', new THREE.BufferAttribute(da, 1));
+    const dust = new THREE.Points(dg, mat); dust.frustumCulled = false; group.add(dust);
+    GL = true;
+    buildSphere();
+    const ro = new ResizeObserver(resize); ro.observe(hub);
+    bindGestures();
+    requestAnimationFrame(loop);
+  } catch(e) { GL = false; }
+}
+function buildSphere(){
+  if (!GL) return;
+  if (pts) { group.remove(pts); geo.dispose(); pts = null; geo = null; }
+  pIdx = new Map(); kItem = [];
+  const N = S.items.length;
+  if (!N) { syncCont(); return; }
+  cur = new Float32Array(N * 3); tgt = new Float32Array(N * 3);
+  const col = new Float32Array(N * 3), siz = new Float32Array(N), al = new Float32Array(N);
+  // karışık sıra: gri bulut eşit dağılsın
+  const order = [...Array(N).keys()]; seed = 3;
+  for (let i = N - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
+  for (let k = 0; k < N; k++) {
+    const it = S.items[order[k]]; pIdx.set(it.id, k); kItem[k] = it;
+    const [c, s, a] = look(it.c); col.set(c, k * 3); siz[k] = s; al[k] = a;
+    const p = fib(k, N); cur.set([p[0] * R_OUT, p[1] * R_OUT, p[2] * R_OUT], k * 3);   // açılışta hepsi dış kabukta, sonra kıtalara iner
+  }
+  geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(cur, 3)); geo.setAttribute('aCol', new THREE.BufferAttribute(col, 3));
+  geo.setAttribute('aSize', new THREE.BufferAttribute(siz, 1)); geo.setAttribute('aA', new THREE.BufferAttribute(al, 1));
+  pts = new THREE.Points(geo, mat); pts.frustumCulled = false; group.add(pts);
+  kScale = Math.min(1.4, Math.max(.5, Math.sqrt(400 / N)));
+  layout(); resize();
+}
+function updK(){ if (GL) mat.uniforms.uK.value = (H / 320) * kScale * Math.pow(zoom, .6); }
+function resize(){
+  if (!GL) return;
+  W = hub.clientWidth; H = hub.clientHeight;   // boyutlar burada önbelleğe alınır, her karede okunmaz
+  if (!W || !H) return;
+  renderer.setSize(W, H, false);
+  camera.aspect = W / H; camera.position.z = W / H < .9 ? 6.2 * .9 / (W / H) : 6.2; camera.updateProjectionMatrix();
+  updK();
+}
+function setZoom(z){
+  zoom = Math.min(6, Math.max(1, z));
+  if (!GL) return;
+  camera.fov = 45 / zoom; camera.updateProjectionMatrix(); updK();
+}
+function loop(t){
+  requestAnimationFrame(loop);
+  if (!W) return;      // görünmüyorsa çizme
+  mat.uniforms.uT.value = t / 1000;
+  if (zoom < 1.3 && !dragging && t - lastAct > 2500) group.rotation.y += .0022;
+  if (moving && geo) {
+    let m = false;
+    for (let i = 0; i < cur.length; i++) { const d = tgt[i] - cur[i]; if (d > 1e-4 || d < -1e-4) { cur[i] += d * .08; m = true; } else cur[i] = tgt[i]; }
+    geo.attributes.position.needsUpdate = true; if (!m) moving = false;
+  }
+  renderer.render(scene, camera);
+  renderLabels(t);
+}
+function setParticle(it, anim){
+  if (!GL || !geo) return;
+  const k = pIdx.get(it.id); if (k == null) return;
+  const A = geo.attributes, C = A.aCol.array, Z = A.aSize.array, L = A.aA.array;
+  const from = [C[k*3], C[k*3+1], C[k*3+2]], fs = Z[k], fa = L[k];
+  const [to, ts, ta] = look(it.c);
+  const flag = () => { A.aCol.needsUpdate = A.aSize.needsUpdate = A.aA.needsUpdate = true; };
+  if (!anim || !G || RM) { C.set(to, k * 3); Z[k] = ts; L[k] = ta; flag(); return; }
+  const o = {t:0};
+  G.to(o, {t:1, duration:.9, ease:'power2.out', onUpdate:() => {
+    const t = o.t;
+    for (let j = 0; j < 3; j++) C[k*3+j] = from[j] + (to[j] - from[j]) * t;
+    Z[k] = fs + (ts - fs) * t + 9 * Math.sin(t * Math.PI);   // parlayıp yerine otursun
+    L[k] = fa + (ta - fa) * t; flag();
+  }});
+}
+function pulse(){ if (GL && G && !RM) G.fromTo(group.scale, {x:1.04, y:1.04, z:1.04}, {x:1, y:1, z:1, duration:.7, ease:'elastic.out(1,.5)'}); }
+
+// ---------- Küre üstü etiketler ----------
+const V3 = window.THREE ? new THREE.Vector3() : null;
+const contEls = {}, userEls = [];
+let frameN = 0, userOn = false;
+function proj(x, y, z){
+  V3.set(x, y, z).applyMatrix4(group.matrixWorld);
+  const f = V3.z / (V3.length() || 1);   // kameraya bakma oranı
+  V3.project(camera);
+  return [(V3.x + 1) / 2 * W, (1 - V3.y) / 2 * H, f];
+}
+function syncCont(){
+  const m = counts(), live = new Set();
+  leaves().forEach(c => {
+    const n = m[c.id] || 0; if (!n) return;
+    live.add(c.id);
+    let el = contEls[c.id];
+    if (!el) { el = document.createElement('div'); el.className = 'cl'; lblsEl.appendChild(el); contEls[c.id] = el; }
+    const p = c.parent ? cat(c.parent) : null;
+    el.style.setProperty('--c', c.color);
+    el.innerHTML = `<i></i>${esc(p ? p.name + '/' + c.name : c.name)}<b>${n}</b>`;
+  });
+  Object.keys(contEls).forEach(id => { if (!live.has(id)) { contEls[id].remove(); delete contEls[id]; } });
+}
+function renderLabels(){
+  frameN++;
+  for (const id in contEls) {
+    const ce = centers[id], el = contEls[id]; if (!ce) continue;
+    const [x, y, f] = proj(ce[0] * 2.08, ce[1] * 2.08, ce[2] * 2.08);
+    el.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-50%)`;
+    el.style.opacity = Math.max(0, Math.min(1, (f - .15) * 3)).toFixed(2);
+  }
+  // yakınlaşınca hesap adları görünür
+  if (zoom < 1.7 || !geo) { if (userOn) { userEls.forEach(e => { e.style.visibility = 'hidden'; e._k = -1; }); userOn = false; } return; }
+  if (frameN % 2) return;
+  userOn = true;
+  const N = kItem.length, cand = [];
+  for (let k = 0; k < N; k++) {
+    const [x, y, f] = proj(cur[k*3], cur[k*3+1], cur[k*3+2]);
+    if (f < .45 || x < 0 || y < 0 || x > W || y > H) continue;
+    cand.push([(x - W / 2) ** 2 + (y - H / 2) ** 2, k, x, y]);
+  }
+  cand.sort((a, b) => a[0] - b[0]);
+  // en yakın noktalar mini kart olur, çakışanlar atlanır
+  const placed = [], CH = 42;
+  for (const [, k, x, y] of cand) {
+    if (placed.length >= 24) break;
+    const w = Math.max(kItem[k].u.length * 7.6 + 30, 162), bx = x - w / 2, by = y + 9;
+    if (bx < 4 || bx + w > W - 52 || by + CH > H - 4) continue;
+    if (bx < 250 && by < 96) continue;   // sol üstteki sayaç alanını boş bırak
+    if (placed.some(p => bx < p[0] + p[2] + 6 && bx + w + 6 > p[0] && by < p[1] + CH + 4 && by + CH + 4 > p[1])) continue;
+    placed.push([bx, by, w, k]);
+  }
+  placed.forEach(([bx, by, w, k], i) => {
+    let el = userEls[i];
+    if (!el) { el = document.createElement('button'); el.type = 'button'; el.className = 'ul'; lblsEl.appendChild(el); userEls[i] = el; }
+    if (el._k !== k) {   // içerik sadece değişince yazılır
+      const it = kItem[k]; el._k = k;
+      el.style.setProperty('--c', colorOf(it.c)); el.style.width = w + 'px';
+      el.innerHTML = `<b>@${esc(it.u)}</b><span>${kind(it)} · ${fmt(it.ts)}</span>`;
+    }
+    el.style.transform = `translate(${bx.toFixed(1)}px,${by.toFixed(1)}px)`; el.style.visibility = 'visible';
+  });
+  for (let i = placed.length; i < userEls.length; i++) { userEls[i].style.visibility = 'hidden'; userEls[i]._k = -1; }
+}
+
+// ---------- Dokunma, sürükleme, iki parmakla yakınlaştırma ----------
+function bindGestures(){
+  const ptrs = new Map(); let pinch0 = 0, zoom0 = 1, downAt = 0, moved = 0;
+  cv.addEventListener('pointerdown', e => {
+    try { cv.setPointerCapture(e.pointerId); } catch(er) {}
+    ptrs.set(e.pointerId, [e.clientX, e.clientY]); lastAct = performance.now();
+    if (ptrs.size === 1) { dragging = true; downAt = lastAct; moved = 0; }
+    if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch0 = Math.hypot(a[0] - b[0], a[1] - b[1]); zoom0 = zoom; moved = 99; }
+  });
+  cv.addEventListener('pointermove', e => {
+    const p = ptrs.get(e.pointerId); if (!p) return;
+    const dx = e.clientX - p[0], dy = e.clientY - p[1];
+    ptrs.set(e.pointerId, [e.clientX, e.clientY]); lastAct = performance.now();
+    if (ptrs.size >= 2) { const [a, b] = [...ptrs.values()]; if (pinch0) setZoom(zoom0 * Math.hypot(a[0] - b[0], a[1] - b[1]) / pinch0); return; }
+    moved += Math.abs(dx) + Math.abs(dy);
+    group.rotation.y += dx * .006 / zoom;
+    group.rotation.x = Math.max(-1.2, Math.min(1.2, group.rotation.x + dy * .006 / zoom));
+  });
+  const up = e => {
+    if (!ptrs.has(e.pointerId)) return;
+    ptrs.delete(e.pointerId);
+    if (ptrs.size < 2) pinch0 = 0;
+    if (!ptrs.size) { dragging = false; if (moved < 8 && performance.now() - downAt < 400 && e.type === 'pointerup') pick(e.clientX, e.clientY); }
+  };
+  cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+  cv.addEventListener('wheel', e => { e.preventDefault(); setZoom(zoom * Math.exp(-e.deltaY * .0015)); lastAct = performance.now(); }, {passive:false});
+}
+function pick(cx, cy){
+  if (!GL || !geo) return;
+  const r = cv.getBoundingClientRect(), x0 = cx - r.left, y0 = cy - r.top;
+  let best = -1, bd = 26 * 26;
+  for (let k = 0; k < kItem.length; k++) {
+    const [x, y, f] = proj(cur[k*3], cur[k*3+1], cur[k*3+2]);
+    if (f < 0) continue;
+    const d = (x - x0) ** 2 + (y - y0) ** 2;
+    if (d < bd) { bd = d; best = k; }
+  }
+  if (best < 0) { peekEl.hidden = true; return; }
+  showPeek(kItem[best]);
+}
+function showPeek(it){
+  const c = it.c ? cat(it.c) : null, p = c && c.parent ? cat(c.parent) : null;
+  peekEl.style.setProperty('--c', c ? c.color : GREY_HEX);
+  peekEl.innerHTML = `<button class="x" type="button" data-p="x" aria-label="Kapat">×</button>
+    <div class="who">${avatar(it.u, true)}<div><b>@${esc(it.u)}</b><span class="meta">${kind(it)} · ${fmt(it.ts)}</span></div></div>
+    <span class="tag"><i></i>${esc(c ? (p ? p.name + ' / ' : '') + c.name : 'Kategorisiz')}</span>
+    <div class="row"><a class="btn ghost sm" href="${esc(it.url)}" target="_blank" rel="noopener">Instagram'da aç</a>
+    ${c ? `<button class="btn sm" type="button" data-p="fold" data-id="${esc(c.id)}">Klasöre git</button>`
+        : `<button class="btn sm" type="button" data-p="now" data-id="${esc(it.id)}">Şimdi ayır</button>`}</div>`;
+  peekEl.hidden = false;
+  if (G && !RM) G.fromTo(peekEl, {y:-6, opacity:0}, {y:0, opacity:1, duration:.2});
+  setParticle(it, true);
+}
+lblsEl.addEventListener('click', e => { const b = e.target.closest('.ul'); if (b && kItem[b._k]) showPeek(kItem[b._k]); });
+peekEl.addEventListener('click', e => {
+  const b = e.target.closest('[data-p]'); if (!b) return;
+  if (b.dataset.p === 'x') peekEl.hidden = true;
+  if (b.dataset.p === 'fold') { peekEl.hidden = true; openF = b.dataset.id; qEl.value = ''; limit = 150; setTab(true); detEl.scrollIntoView({behavior:RM ? 'auto' : 'smooth', block:'start'}); }
+  if (b.dataset.p === 'now') { peekEl.hidden = true; pri = b.dataset.id; skipped.delete(pri); hideBulk(); renderCard(true); cardEl.scrollIntoView({behavior:RM ? 'auto' : 'smooth', block:'nearest'}); }
+});
+$('zIn').addEventListener('click', () => { setZoom(zoom * 1.4); lastAct = performance.now(); });
+$('zOut').addEventListener('click', () => { setZoom(zoom / 1.4); lastAct = performance.now(); });
+$('zBig').addEventListener('click', () => {
+  const big = hub.classList.toggle('big');
+  $('zBig').setAttribute('aria-label', big ? 'Küreyi küçült' : 'Küreyi büyüt');
+  $('zBig').setAttribute('aria-pressed', big);
+  if (big) hub.scrollIntoView({behavior:RM ? 'auto' : 'smooth', block:'start'});
+});
+
+// ---------- Ayıkla ekranı ----------
+const cardEl = $('card'), bulkEl = $('bulk'), chipsEl = $('chips');
+let keyMap = [], shownDone = 0;
+function chipHtml(c, k){
+  return `<button class="chip${c.id === 'gereksiz' ? ' mute' : ''}" type="button" data-c="${esc(c.id)}" style="--c:${esc(c.color)}"><i></i><span class="nm">${esc(c.name)}</span><span class="n" data-n="${esc(c.id)}">0</span>${k ? `<kbd>${k}</kbd>` : ''}</button>`;
+}
+function renderChips(){
+  keyMap = leaves().filter(c => c.id !== 'gereksiz').slice(0, 9).map(c => c.id);
+  const key = id => id === 'gereksiz' ? 'X' : (keyMap.indexOf(id) + 1 || '');
+  chipsEl.innerHTML = tops().map(c => {
+    const ks = kids(c.id);
+    if (!ks.length) return chipHtml(c, key(c.id));
+    return `<div class="grp" style="--c:${esc(c.color)}"><div class="ghead"><span>${esc(c.name)}</span><span class="n" data-g="${esc(c.id)}">0</span></div><div class="gch">${ks.map(k => chipHtml(k, key(k.id))).join('')}</div></div>`;
+  }).join('');
+  updateCounts();
+}
+function updateCounts(){
+  const m = counts();
+  chipsEl.querySelectorAll('[data-n]').forEach(e => e.textContent = m[e.dataset.n] || 0);
+  chipsEl.querySelectorAll('[data-g]').forEach(e => e.textContent = kids(e.dataset.g).reduce((s, k) => s + (m[k.id] || 0), m[e.dataset.g] || 0));
+}
+const chipFor = id => chipsEl.querySelector(`[data-c="${CSS.escape(id)}"]`);
+function renderTally(){
+  const all = S.items.length, done = S.items.filter(i => i.c).length;
+  $('nAll').textContent = all; $('nLeft').textContent = all - done;
+  $('sub').textContent = `Instagram kaydedilenler · ${all} kayıt`;
+  $('demo').hidden = !S.demo;
+  if (G && !RM) { const o = {v:shownDone}; G.to(o, {v:done, duration:.6, ease:'power1.out', onUpdate:() => $('nDone').textContent = Math.round(o.v)}); }
+  else $('nDone').textContent = done;
+  shownDone = done;
+}
+function renderCard(enter){
+  const it = current();
+  if (!it) {
+    cardEl.innerHTML = S.items.length
+      ? `<div class="empty"><b>Hepsi ayrıldı</b><span>Kategorisiz kayıt kalmadı. Yenileri İçe aktar ile ya da Klasörler ekranından link ekleyerek getir.</span></div>`
+      : `<div class="empty"><b>Henüz kayıt yok</b><span>İçe aktar ile Instagram'ın verdiği saved_posts.json dosyasını yükle.</span></div>`;
+  } else {
+    const n = S.items.filter(i => !i.c && i.u === it.u).length;
+    cardEl.innerHTML = `<div class="who">${avatar(it.u)}<div><b>@${esc(it.u)}</b><span class="meta">${kind(it)} · ${fmt(it.ts)}</span></div></div>
+      <p class="hint">${n > 1 ? `Bu hesaptan <b>${n}</b> kategorisiz kayıt var` : 'Bu hesaptan tek kayıt kaldı'}</p>
+      <div class="row"><a class="btn ghost" href="${esc(it.url)}" target="_blank" rel="noopener">Instagram'da aç</a>
+      <button class="btn ghost" type="button" data-a="pv">Önizleme</button>
+      <button class="btn ghost" type="button" data-a="skip">Sonra</button>
+      <button class="btn ghost" type="button" data-a="undo"${hist.length ? '' : ' disabled'}>Geri al</button></div>
+      <div class="pv" id="pv"></div>`;
+  }
+  if (enter && G && !RM) G.fromTo(cardEl, {y:26, opacity:0, scale:.97}, {y:0, opacity:1, scale:1, duration:.35, ease:'power2.out'});
+}
+// Kartın kopyası kategoriye uçar
+function flyCard(chip, color, done){
+  if (!G || RM || !chip) { done(); return; }
+  const a = cardEl.getBoundingClientRect(), b = chip.getBoundingClientRect();
+  const f = document.createElement('div'); f.className = 'flyer';
+  f.style.cssText = `left:${a.left}px;top:${a.top}px;width:${a.width}px;height:${Math.min(a.height, 96)}px;--c:${color}`;
+  const who = cardEl.querySelector('.who'); if (who) f.innerHTML = who.innerHTML;
+  document.body.appendChild(f);
+  G.to(f, {x:b.left + b.width / 2 - (a.left + a.width / 2), y:b.top + b.height / 2 - (a.top + 48), scale:.08,
+    rotation:(Math.random() - .5) * 40, opacity:.6, duration:.55, ease:'power2.in', onComplete:() => { f.remove(); done(); }});
+}
+function mini(a, b, color, done){
+  const f = document.createElement('div'); f.className = 'mini';
+  const sx = a.left + a.width / 2 + (Math.random() - .5) * a.width * .6, sy = a.top + a.height / 2;
+  f.style.cssText = `left:${sx - 22}px;top:${sy - 28}px;--c:${color}`;
+  document.body.appendChild(f);
+  const dx = b.left + b.width / 2 - sx, dy = b.top + b.height / 2 - sy, r = (Math.random() - .5) * 70;
+  G.to(f, {keyframes:[{x:dx * .35, y:dy * .35 - 60, rotation:r, duration:.22, ease:'power1.out'},
+    {x:dx, y:dy, scale:.25, opacity:.5, rotation:r * 2, duration:.36, ease:'power2.in'}], onComplete:() => { f.remove(); done(); }});
+}
+function bump(chip){ if (chip && G && !RM) G.fromTo(chip, {scale:1.1}, {scale:1, duration:.4, ease:'back.out(3)'}); }
+
+function sortCurrent(c){
+  const it = current(); if (!it || busy || !cat(c)) return;
+  busy = true; hideBulk();
+  hist.push([{id:it.id, prev:it.c}]);
+  it.c = c; skipped.delete(it.id); save(); layout();
+  const chip = chipFor(c);
+  tick(); setParticle(it, true); pulse();
+  flyCard(chip, colorOf(c), () => { updateCounts(); bump(chip); });
+  renderTally(); renderCard(true); busy = false;
+  const rest = S.items.filter(i => !i.c && i.u === it.u).length;
+  if (rest && it.u !== 'bilinmiyor' && !declined.has(it.u)) offerBulk(it.u, c, rest);
+}
+function offerBulk(u, c, n){
+  const cc = cat(c);
+  bulkEl.style.setProperty('--c', cc.color);
+  bulkEl.dataset.u = u; bulkEl.dataset.c = c;
+  bulkEl.innerHTML = `<p><b>@${esc(u)}</b> hesabından <b>${n}</b> kayıt daha var.</p>
+    <div class="row"><button class="btn" type="button" data-b="yes">Hepsini ${esc(cc.name)} klasörüne at</button>
+    <button class="btn ghost" type="button" data-b="no">Tek tek bakarım</button></div>`;
+  bulkEl.hidden = false;
+  if (G && !RM) G.fromTo(bulkEl, {y:-8, opacity:0}, {y:0, opacity:1, duration:.3});
+}
+function hideBulk(){ bulkEl.hidden = true; }
+function doBulk(){
+  const u = bulkEl.dataset.u, c = bulkEl.dataset.c, color = colorOf(c);
+  const list = S.items.filter(i => !i.c && i.u === u);
+  if (!list.length || !cat(c)) { hideBulk(); return; }
+  hist.push(list.map(i => ({id:i.id, prev:null})));
+  const chip = chipFor(c), nEl = chip && chip.querySelector('.n');
+  const a = bulkEl.getBoundingClientRect(), b = chip ? chip.getBoundingClientRect() : null;
+  let shown = nEl ? +nEl.textContent : 0;
+  list.forEach(i => i.c = c); save(); layout();
+  hideBulk(); renderTally(); renderCard(true);
+  list.forEach((it, k) => setTimeout(() => setParticle(it, true), RM ? 0 : k * 35));
+  if (!G || RM || !chip) { updateCounts(); pulse(); return; }
+  const n = Math.min(list.length, 28);
+  for (let k = 0; k < n; k++) setTimeout(() => mini(a, b, color, () => {
+    shown += k === n - 1 ? list.length - (n - 1) : 1;   // sayaç tıkır tıkır
+    nEl.textContent = shown; bump(chip); tick();
+    if (k === n - 1) { updateCounts(); pulse(); }
+  }), k * 55);
+  toast(`${list.length} kayıt ${cat(c).name} klasörüne gitti`);
+}
+function skip(){
+  const it = current(); if (!it) return;
+  skipped.add(it.id); hideBulk();
+  if (G && !RM) G.to(cardEl, {x:-40, opacity:0, duration:.2, onComplete:() => { G.set(cardEl, {x:0}); renderCard(true); }});
+  else renderCard();
+}
+function undo(){
+  const h = hist.pop(); if (!h) return;
+  h.forEach(({id, prev}) => { const it = S.items.find(i => i.id === id); if (it) { it.c = prev; setParticle(it, true); } });
+  hideBulk(); save(); layout(); updateCounts(); renderTally(); renderCard(true); refreshFolds();
+  toast('Geri alındı');
+}
+// Instagram embed önizlemesi (GitHub Pages'te çalışır, sandbox önizlemede engellenebilir)
+function preview(){
+  const it = current(), pv = $('pv'); if (!it || !pv) return;
+  const fail = () => { if (!pv.querySelector('iframe')) pv.innerHTML = `<p>Önizleme burada açılamadı. Uygulamayı kendi adresinden (GitHub Pages) açınca çalışır. Şimdilik Instagram'da aç.</p>`; };
+  pv.innerHTML = `<blockquote class="instagram-media" data-instgrm-permalink="${esc(it.url)}" data-instgrm-version="14" style="margin:0;width:100%;min-width:0"></blockquote>`;
+  if (window.instgrm) window.instgrm.Embeds.process();
+  else { const s = document.createElement('script'); s.src = 'https://www.instagram.com/embed.js'; s.async = true;
+    s.onload = () => window.instgrm && window.instgrm.Embeds.process(); s.onerror = fail; document.body.appendChild(s); }
+  setTimeout(fail, 5000);
+}
+
+// ---------- Klasörler ekranı ----------
+const foldsEl = $('folds'), detEl = $('det'), qEl = $('q');
+function renderFolds(){
+  const m = counts(), total = S.items.length || 1;
+  const list = [...tops().filter(c => c.id !== 'gereksiz'), {id:'__none', name:'Kategorisiz', color:GREY_HEX, fixed:true}, cat('gereksiz')].filter(Boolean);
+  foldsEl.innerHTML = list.map(c => {
+    const ks = kids(c.id);
+    const n = ks.reduce((s, k) => s + (m[k.id] || 0), m[c.id] || 0);
+    const sub = ks.length ? ks.map(k => `${esc(k.name)} ${m[k.id] || 0}`).join(' · ') : `%${Math.round(n / total * 100)}`;
+    return `<button class="fold${openF === c.id ? ' on' : ''}" type="button" data-f="${esc(c.id)}" style="--c:${esc(c.color)}"><b>${esc(c.name)}</b><span class="fn">${n}</span><span class="fs">${sub}</span></button>`;
+  }).join('');
+}
+function optsFor(sel){
+  return `<option value=""${sel ? '' : ' selected'}>Kategorisiz</option>` + leaves().map(c => {
+    const p = c.parent ? cat(c.parent) : null;
+    return `<option value="${esc(c.id)}"${c.id === sel ? ' selected' : ''}>${esc(p ? p.name + ' / ' + c.name : c.name)}</option>`;
+  }).join('');
+}
+function renderDet(){
+  const q = qEl.value.trim().toLowerCase();
+  let items, title, c = null;
+  if (q) { items = S.items.filter(i => i.u.toLowerCase().includes(q)); title = `"${q}" araması`; }
+  else if (openF === '__none') { items = S.items.filter(i => !i.c); title = 'Kategorisiz'; }
+  else if (openF && cat(openF)) { c = cat(openF); const ids = [c.id, ...kids(c.id).map(k => k.id)]; items = S.items.filter(i => ids.includes(i.c)); title = c.name; }
+  else { detEl.innerHTML = ''; return; }
+  items.sort((a, b) => a.u.localeCompare(b.u) || b.ts - a.ts);
+  const acts = c && !c.fixed ? `<div class="row"><button class="btn ghost sm" type="button" data-act="ren">Yeniden adlandır</button><button class="btn ghost sm" type="button" data-act="del">Sil</button></div>` : '';
+  detEl.innerHTML = `<div class="dh"><div><h3>${esc(title)}</h3><span>${items.length} kayıt</span></div>${acts}</div>
+    <ul class="list">${items.slice(0, limit).map(i => `<li class="it">${avatar(i.u, true)}<div class="iu"><b>@${esc(i.u)}</b><span>${kind(i)} · ${fmt(i.ts)}</span></div>
+    <a class="btn ghost sm" href="${esc(i.url)}" target="_blank" rel="noopener">Aç</a>
+    <select data-m="${esc(i.id)}" aria-label="Taşı">${optsFor(i.c)}</select></li>`).join('')}</ul>
+    ${items.length > limit ? `<p><button class="btn ghost" type="button" data-act="more">${items.length - limit} kayıt daha göster</button></p>` : ''}
+    ${!items.length ? '<p class="small">Burada henüz kayıt yok.</p>' : ''}`;
+}
+function refreshFolds(){ if (!$('vFold').hidden) { renderFolds(); renderDet(); } }
+
+// ---------- Diyalog ----------
+const dlg = $('dlg'), box = $('box');
+function closeDlg(){ dlg.hidden = true; box.innerHTML = ''; }
+function ask(o){
+  box.innerHTML = `<h3>${esc(o.title)}</h3>${o.text ? `<p>${esc(o.text)}</p>` : ''}
+    ${o.input ? `<input id="dIn" maxlength="30" value="${esc(o.value || '')}" aria-label="Ad">` : ''}
+    ${o.parent ? `<label class="lb" for="dSel">Üst kategori</label><select id="dSel"><option value="">Yok (ana kategori)</option>${tops().filter(c => !c.fixed).map(c => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('')}</select>` : ''}
+    <div class="row end"><button class="btn ghost" type="button" data-d="no">Vazgeç</button><button class="btn${o.danger ? ' danger' : ''}" type="button" data-d="ok">${esc(o.ok || 'Tamam')}</button></div>`;
+  dlg.hidden = false;
+  const inp = $('dIn'); if (inp) { inp.focus(); inp.select(); }
+  const go = () => {
+    const v = inp ? inp.value.trim() : null, p = $('dSel') ? $('dSel').value : '';
+    if (inp && !v) { inp.focus(); return; }
+    closeDlg(); o.then(v, p);
+  };
+  box.onclick = e => { const d = e.target.dataset.d; if (d === 'no') closeDlg(); if (d === 'ok') go(); };
+  box.onkeydown = e => { if (e.key === 'Enter' && e.target.id === 'dIn') go(); };
+}
+function newCat(){
+  ask({title:'Yeni kategori', input:true, parent:true, ok:'Ekle', then:(name, parent) => {
+    const id = 'c' + Date.now().toString(36);
+    const color = PALETTE[S.cats.filter(c => !DEF_CATS.some(d => d.id === c.id)).length % PALETTE.length];
+    S.cats.push(parent ? {id, name, parent, color} : {id, name, color});
+    // üst kategoride doğrudan duran kayıtlar yeni alt kategoriye geçsin
+    if (parent && kids(parent).length === 1) S.items.forEach(i => { if (i.c === parent) i.c = id; });
+    save(); layout(); renderChips(); refreshFolds(); toast(`${name} eklendi`);
+  }});
+}
+function renameCat(c){
+  ask({title:'Yeniden adlandır', input:true, value:c.name, ok:'Kaydet', then:name => { c.name = name; save(); layout(); renderChips(); refreshFolds(); }});
+}
+function deleteCat(c){
+  const ids = [c.id, ...kids(c.id).map(k => k.id)];
+  const n = S.items.filter(i => ids.includes(i.c)).length;
+  ask({title:`${c.name} silinsin mi?`, text:`İçindeki ${n} kayıt Kategorisiz'e döner. Instagram'dan bir şey silinmez.`, ok:'Sil', danger:true, then:() => {
+    S.items.forEach(i => { if (ids.includes(i.c)) { i.c = null; setParticle(i, true); } });
+    S.cats = S.cats.filter(x => !ids.includes(x.id)); openF = null; hist = [];
+    save(); layout(); renderChips(); renderTally(); renderCard(true); refreshFolds(); toast('Kategori silindi');
+  }});
+}
+function showBackup(){
+  const data = JSON.stringify({app:'kayit-ayirici', v:1, items:S.items, cats:S.cats});
+  box.innerHTML = `<h3>Yedek</h3><p>Kayıtların ve kategorilerin tek dosyada. Telefon değiştirirsen İçe aktar ile geri yüklersin.</p>
+    <div class="row"><button class="btn" type="button" data-k="dl">Dosya olarak indir</button><button class="btn ghost" type="button" data-k="cp">Panoya kopyala</button></div>
+    <p class="small" id="bkMsg">${S.items.length} kayıt, ${S.cats.length} kategori</p>
+    <div class="row end"><button class="btn ghost" type="button" data-k="wipe">Tümünü sil</button><button class="btn ghost" type="button" data-d="no">Kapat</button></div>`;
+  dlg.hidden = false;
+  const msg = t => { const m = $('bkMsg'); if (m) m.textContent = t; };
+  box.onclick = async e => {
+    const k = e.target.dataset.k;
+    if (e.target.dataset.d === 'no') closeDlg();
+    if (k === 'dl') { try { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data], {type:'application/json'})); a.download = 'kayit-ayirici-yedek.json'; document.body.appendChild(a); a.click(); a.remove(); msg('İndirme başlatıldı. Açılmadıysa panoya kopyala.'); } catch(er) { msg('İndirme açılmadı, panoya kopyala.'); } }
+    if (k === 'cp') { try { await navigator.clipboard.writeText(data); msg('Panoya kopyalandı.'); } catch(er) { msg('Kopyalanamadı.'); } }
+    if (k === 'wipe') ask({title:'Her şey silinsin mi?', text:'Kayıtlar ve kategoriler sıfırlanır. Önce yedek almanı öneririm.', ok:'Sil', danger:true, then:() => {
+      S = {items:[], cats:DEF_CATS.map(c => ({...c})), demo:false, sound:S.sound}; hist = []; save(); rebuildAll(); }});
+  };
+}
+
+// ---------- İçe aktarma ----------
+const fixMoji = s => { try { return decodeURIComponent(escape(s)); } catch(e) { return s; } };   // Instagram export Türkçe karakter düzeltmesi
+function extract(root){
+  const out = [], seen = new Set();
+  (function walk(o){
+    if (Array.isArray(o)) { o.forEach(walk); return; }
+    if (!o || typeof o !== 'object') return;
+    let href = null, ts = null, val = null;
+    const scan = v => {
+      if (!v || typeof v !== 'object' || Array.isArray(v)) return;
+      if (!href && typeof v.href === 'string' && RX.test(v.href)) href = v.href;
+      if (!href && typeof v.value === 'string' && RX.test(v.value)) href = v.value;
+      if (typeof v.value === 'string' && !RX.test(v.value) && (!v.label || /user|kullan|name|ad/i.test(v.label))) val = val || v.value;
+      if (!ts && typeof v.timestamp === 'number') ts = v.timestamp;
+    };
+    scan(o);
+    if (o.string_map_data && typeof o.string_map_data === 'object') Object.values(o.string_map_data).forEach(scan);
+    if (Array.isArray(o.label_values)) o.label_values.forEach(scan);
+    if (href) {
+      const m = href.match(RX), id = m[3];
+      if (!seen.has(id)) {
+        seen.add(id);
+        let u = fixMoji(String(o.title || val || m[1] || '')).replace(/^@/, '').trim();
+        if (!u || /^https?:/.test(u)) u = m[1] || 'bilinmiyor';
+        out.push({id, u:u.slice(0, 40), url:`https://www.instagram.com/${m[2] === 'reels' ? 'reel' : m[2]}/${id}/`, ts:ts || Math.floor(Date.now() / 1000), c:null});
+      }
+      return;
+    }
+    Object.values(o).forEach(walk);
+  })(root);
+  return out;
+}
+function restore(j){
+  const ok = i => i && typeof i.id === 'string' && typeof i.u === 'string' && typeof i.url === 'string' && RX.test(i.url);
+  S.items = (j.items || []).filter(ok).map(i => ({id:i.id, u:i.u, url:i.url, ts:+i.ts || 0, c:typeof i.c === 'string' ? i.c : null}));
+  if (Array.isArray(j.cats) && j.cats.length) S.cats = j.cats.filter(c => c && c.id && c.name).map(c => ({id:String(c.id), name:String(c.name), color:/^#[0-9a-f]{6}$/i.test(c.color) ? c.color : GREY_HEX, ...(c.parent ? {parent:String(c.parent)} : {}), ...(c.fixed ? {fixed:true} : {})}));
+  S.items.forEach(i => { if (i.c && !cat(i.c)) i.c = null; });
+  S.demo = false; hist = [];
+}
+$('file').addEventListener('change', async e => {
+  let added = 0, dup = 0, bad = 0, rest = false;
+  for (const f of e.target.files) {
+    try {
+      const j = JSON.parse(await f.text());
+      if (j && j.app === 'kayit-ayirici') { restore(j); rest = true; continue; }
+      const found = extract(j);
+      if (S.demo && found.length) { S.items = []; S.demo = false; hist = []; }   // örnek veriyi gerçek veriyle değiştir
+      const have = new Set(S.items.map(i => i.id));
+      found.forEach(it => { if (have.has(it.id)) dup++; else { S.items.push(it); have.add(it.id); added++; } });
+    } catch(er) { bad++; }
+  }
+  e.target.value = '';
+  save(); rebuildAll();
+  toast(rest ? 'Yedek geri yüklendi' : bad && !added ? 'Dosya okunamadı, JSON biçimini kontrol et' : `${added} kayıt eklendi${dup ? `, ${dup} tekrar atlandı` : ''}`);
+});
+function addLink(raw){
+  const m = String(raw).match(RX);
+  if (!m) { toast('Bu bir Instagram gönderi linki değil'); return; }
+  if (S.items.some(i => i.id === m[3])) { toast('Bu kayıt zaten listede'); return; }
+  const u = m[1] && !['p', 'reel', 'reels', 'tv'].includes(m[1]) ? m[1] : 'bilinmiyor';
+  S.items.push({id:m[3], u, url:`https://www.instagram.com/${m[2] === 'reels' ? 'reel' : m[2]}/${m[3]}/`, ts:Math.floor(Date.now() / 1000), c:null});
+  save(); rebuildAll(); toast('Eklendi, Ayıkla ekranında seni bekliyor');
+}
+
+// ---------- Genel ----------
+let toastT = 0;
+function toast(t){ const el = $('toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('on'), 2600); }
+function rebuildAll(){ buildSphere(); renderChips(); renderTally(); renderCard(true); refreshFolds(); hideBulk(); }
+function setTab(f){
+  // küre iki sekmede de görünsün: aynı canvas sekmeye taşınır, WebGL bağlamı korunur
+  if (f) $('vFold').insertBefore(hub, $('vFold').firstChild);
+  else cardEl.parentNode.insertBefore(hub, cardEl);
+  $('vSort').hidden = f; $('vFold').hidden = !f;
+  $('tSort').classList.toggle('on', !f); $('tFold').classList.toggle('on', f);
+  if (f) { renderFolds(); renderDet(); }
+}
+function setSound(){ $('bSound').textContent = S.sound ? 'Ses açık' : 'Ses kapalı'; $('bSound').setAttribute('aria-pressed', S.sound); }
+
+chipsEl.addEventListener('click', e => { const b = e.target.closest('[data-c]'); if (b) sortCurrent(b.dataset.c); });
+cardEl.addEventListener('click', e => { const a = e.target.closest('[data-a]'); if (!a) return;
+  if (a.dataset.a === 'skip') skip(); if (a.dataset.a === 'undo') undo(); if (a.dataset.a === 'pv') preview(); });
+bulkEl.addEventListener('click', e => { const b = e.target.closest('[data-b]'); if (!b) return;
+  if (b.dataset.b === 'yes') doBulk(); else { declined.add(bulkEl.dataset.u); hideBulk(); } });
+foldsEl.addEventListener('click', e => { const b = e.target.closest('[data-f]'); if (!b) return;
+  openF = openF === b.dataset.f ? null : b.dataset.f; qEl.value = ''; limit = 150; renderFolds(); renderDet();
+  if (openF) detEl.scrollIntoView({behavior:RM ? 'auto' : 'smooth', block:'start'}); });
+detEl.addEventListener('click', e => { const a = e.target.closest('[data-act]'); if (!a) return; const c = cat(openF);
+  if (a.dataset.act === 'more') { limit += 150; renderDet(); } if (a.dataset.act === 'ren' && c) renameCat(c); if (a.dataset.act === 'del' && c) deleteCat(c); });
+detEl.addEventListener('change', e => { const s = e.target.closest('select[data-m]'); if (!s) return;
+  const it = S.items.find(i => i.id === s.dataset.m); if (!it) return;
+  hist.push([{id:it.id, prev:it.c}]); it.c = s.value || null; save(); layout(); setParticle(it, false);
+  updateCounts(); renderTally(); renderCard(); renderFolds(); renderDet(); toast('Taşındı'); });
+qEl.addEventListener('input', () => { limit = 150; renderDet(); });
+$('fAdd').addEventListener('submit', e => { e.preventDefault(); const v = $('link').value.trim(); if (v) { addLink(v); $('link').value = ''; } });
+$('bNew').addEventListener('click', newCat);
+$('bBackup').addEventListener('click', showBackup);
+$('bSound').addEventListener('click', () => { S.sound = !S.sound; setSound(); save(); if (S.sound) tick(); });
+$('tSort').addEventListener('click', () => setTab(false));
+$('tFold').addEventListener('click', () => setTab(true));
+dlg.addEventListener('click', e => { if (e.target === dlg) closeDlg(); });
+addEventListener('keydown', e => {
+  if (e.key === 'Escape' && !dlg.hidden) { closeDlg(); return; }
+  if (!dlg.hidden || $('vSort').hidden || e.metaKey || e.ctrlKey || e.altKey || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
+  const k = e.key.toLowerCase();
+  if (/^[1-9]$/.test(k) && keyMap[+k - 1]) sortCurrent(keyMap[+k - 1]);
+  else if (k === 'x') sortCurrent('gereksiz');
+  else if (k === 's') skip();
+  else if (k === 'z') undo();
+});
+
+// Android "Paylaş" menüsünden gelen link (PWA share_target için hazır)
+try {
+  const p = new URLSearchParams(location.search);
+  const t = [p.get('url'), p.get('text'), p.get('title')].filter(Boolean).join(' ');
+  if (t) { const m = t.match(/https?:\/\/(www\.)?instagram\.com\/\S+/); if (m) setTimeout(() => addLink(m[0]), 300); history.replaceState(null, '', location.pathname); }
+} catch(e) {}
+
+// Service worker: sadece https'te (GitHub Pages) kaydolur
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+
+setSound();
+initGL();
+renderChips(); renderTally(); renderCard();
+}
+</script>
+</body>
+</html>
