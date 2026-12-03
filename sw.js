@@ -1,6 +1,6 @@
 // Kayıt Ayırıcı service worker
 // ÖNEMLİ: index.html veya başka bir dosyayı her güncellediğinde CACHE_NAME'i bir artır (v1 → v2 → v3 ...)
-const CACHE_NAME = 'kayit-ayirici-v1';
+const CACHE_NAME = 'kayit-ayirici-v2';
 
 const CORE = [
   './',

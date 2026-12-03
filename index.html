@@ -97,7 +97,8 @@ button,input,select{font:inherit;color:inherit}
 .av.s{width:36px;height:36px;font-size:13px}
 .hint{margin:12px 0 14px;color:var(--mute);font-size:15px}
 .hint b{color:var(--ink)}
-.pv{margin-top:12px}
+.pv{margin-top:12px;max-height:min(62vh,560px);overflow:auto;border-radius:12px;overscroll-behavior:contain}
+.btn[aria-pressed=true]{border-color:var(--acc)}
 .pv:empty{display:none}
 .pv p{margin:0;color:var(--mute);font-size:14px}
 .empty b{display:block;font:700 24px 'Space Grotesk',sans-serif;margin-bottom:4px}
@@ -281,7 +282,7 @@ function avatar(u, small){
   return `<span class="av${small ? ' s' : ''}" style="background:linear-gradient(135deg,hsl(${a} 70% 56%),hsl(${b} 65% 38%))">${esc(ini)}</span>`;
 }
 const kind = it => it.url.includes('/reel/') ? 'Reel' : it.url.includes('/tv/') ? 'Video' : 'Gönderi';
-const fmt = ts => new Date(ts * 1000).toLocaleDateString('tr-TR', {day:'numeric', month:'short', year:'numeric'});
+const fmt = ts => !ts ? 'tarih yok' : new Date(ts * 1000).toLocaleDateString('tr-TR', {day:'numeric', month:'short', year:'numeric'});
 
 // ---------- Ses: kısa "tık" ----------
 let AC = null, lastClick = 0;
@@ -641,11 +642,13 @@ function renderCard(enter){
     cardEl.innerHTML = `<div class="who">${avatar(it.u)}<div><b>@${esc(it.u)}</b><span class="meta">${kind(it)} · ${fmt(it.ts)}</span></div></div>
       <p class="hint">${n > 1 ? `Bu hesaptan <b>${n}</b> kategorisiz kayıt var` : 'Bu hesaptan tek kayıt kaldı'}</p>
       <div class="row"><a class="btn ghost" href="${esc(it.url)}" target="_blank" rel="noopener">Instagram'da aç</a>
-      <button class="btn ghost" type="button" data-a="pv">Önizleme</button>
+      <button class="btn ghost" type="button" data-a="auto" aria-pressed="${S.autoPv !== false}">Oto önizleme: ${S.autoPv !== false ? 'açık' : 'kapalı'}</button>
+      ${S.autoPv === false ? '<button class="btn ghost" type="button" data-a="pv">Önizleme</button>' : ''}
       <button class="btn ghost" type="button" data-a="skip">Sonra</button>
       <button class="btn ghost" type="button" data-a="undo"${hist.length ? '' : ' disabled'}>Geri al</button></div>
       <div class="pv" id="pv"></div>`;
   }
+  if (it && S.autoPv !== false) preview();   // her yeni kartta önizleme kendiliğinden açılır
   if (enter && G && !RM) G.fromTo(cardEl, {y:26, opacity:0, scale:.97}, {y:0, opacity:1, scale:1, duration:.35, ease:'power2.out'});
 }
 // Kartın kopyası kategoriye uçar
@@ -726,14 +729,21 @@ function undo(){
   toast('Geri alındı');
 }
 // Instagram embed önizlemesi (GitHub Pages'te çalışır, sandbox önizlemede engellenebilir)
+let embedBlocked = false, embedLoading = false;
 function preview(){
   const it = current(), pv = $('pv'); if (!it || !pv) return;
-  const fail = () => { if (!pv.querySelector('iframe')) pv.innerHTML = `<p>Önizleme burada açılamadı. Uygulamayı kendi adresinden (GitHub Pages) açınca çalışır. Şimdilik Instagram'da aç.</p>`; };
-  pv.innerHTML = `<blockquote class="instagram-media" data-instgrm-permalink="${esc(it.url)}" data-instgrm-version="14" style="margin:0;width:100%;min-width:0"></blockquote>`;
+  if (embedBlocked) { pv.innerHTML = `<p>Önizleme bu ortamda açılmıyor. Uygulamayı kendi adresinden (GitHub Pages ya da APK) açınca çalışır.</p>`; return; }
+  const slow = () => { if (pv.isConnected && !pv.querySelector('iframe')) pv.insertAdjacentHTML('beforeend', `<p>Önizleme gecikiyor. İnternetini kontrol et ya da Instagram'da aç.</p>`); };
+  pv.innerHTML = `<blockquote class="instagram-media" data-instgrm-permalink="${esc(it.url)}" data-instgrm-version="14" data-instgrm-captioned style="margin:0;width:100%;min-width:0;background:#fff;border-radius:12px"></blockquote>`;
   if (window.instgrm) window.instgrm.Embeds.process();
-  else { const s = document.createElement('script'); s.src = 'https://www.instagram.com/embed.js'; s.async = true;
-    s.onload = () => window.instgrm && window.instgrm.Embeds.process(); s.onerror = fail; document.body.appendChild(s); }
-  setTimeout(fail, 5000);
+  else if (!embedLoading) {
+    embedLoading = true;
+    const sc = document.createElement('script'); sc.src = 'https://www.instagram.com/embed.js'; sc.async = true;
+    sc.onload = () => window.instgrm && window.instgrm.Embeds.process();
+    sc.onerror = () => { embedBlocked = true; const p = $('pv'); if (p) p.innerHTML = `<p>Önizleme bu ortamda açılmıyor. Uygulamayı kendi adresinden (GitHub Pages ya da APK) açınca çalışır.</p>`; };
+    document.body.appendChild(sc);
+  }
+  setTimeout(slow, 8000);
 }
 
 // ---------- Klasörler ekranı ----------
@@ -832,17 +842,29 @@ function showBackup(){
 
 // ---------- İçe aktarma ----------
 const fixMoji = s => { try { return decodeURIComponent(escape(s)); } catch(e) { return s; } };   // Instagram export Türkçe karakter düzeltmesi
+// Yeni Meta export biçiminde kullanıcı adı ve tarih iç içe dizilerde durur
+function findMeta(root){
+  let user = null, ts = null;
+  (function f(x, d){
+    if (d > 7 || !x || typeof x !== 'object') return;
+    if (Array.isArray(x)) { x.forEach(y => f(y, d + 1)); return; }
+    if (!ts) for (const k of ['timestamp', 'creation_timestamp', 'time']) if (typeof x[k] === 'number' && x[k] > 1e9) { ts = x[k] > 1e12 ? Math.floor(x[k] / 1000) : x[k]; break; }
+    if (!user && typeof x.value === 'string' && typeof x.label === 'string' && !RX.test(x.value)
+      && /user ?name|kullan[ıi]c[ıi] ?ad[ıi]/i.test(fixMoji(x.label))) user = x.value;
+    Object.values(x).forEach(y => f(y, d + 1));
+  })(root, 0);
+  return {user, ts};
+}
 function extract(root){
   const out = [], seen = new Set();
   (function walk(o){
     if (Array.isArray(o)) { o.forEach(walk); return; }
     if (!o || typeof o !== 'object') return;
-    let href = null, ts = null, val = null;
+    let href = null, ts = null;
     const scan = v => {
       if (!v || typeof v !== 'object' || Array.isArray(v)) return;
       if (!href && typeof v.href === 'string' && RX.test(v.href)) href = v.href;
       if (!href && typeof v.value === 'string' && RX.test(v.value)) href = v.value;
-      if (typeof v.value === 'string' && !RX.test(v.value) && (!v.label || /user|kullan|name|ad/i.test(v.label))) val = val || v.value;
       if (!ts && typeof v.timestamp === 'number') ts = v.timestamp;
     };
     scan(o);
@@ -852,9 +874,10 @@ function extract(root){
       const m = href.match(RX), id = m[3];
       if (!seen.has(id)) {
         seen.add(id);
-        let u = fixMoji(String(o.title || val || m[1] || '')).replace(/^@/, '').trim();
+        const meta = findMeta(o);
+        let u = fixMoji(String(o.title || meta.user || m[1] || '')).replace(/^@/, '').trim();
         if (!u || /^https?:/.test(u)) u = m[1] || 'bilinmiyor';
-        out.push({id, u:u.slice(0, 40), url:`https://www.instagram.com/${m[2] === 'reels' ? 'reel' : m[2]}/${id}/`, ts:ts || Math.floor(Date.now() / 1000), c:null});
+        out.push({id, u:u.slice(0, 40), url:`https://www.instagram.com/${m[2] === 'reels' ? 'reel' : m[2]}/${id}/`, ts:ts || meta.ts || 0, c:null});
       }
       return;
     }
@@ -870,20 +893,28 @@ function restore(j){
   S.demo = false; hist = [];
 }
 $('file').addEventListener('change', async e => {
-  let added = 0, dup = 0, bad = 0, rest = false;
+  let added = 0, dup = 0, bad = 0, fixed = 0, rest = false;
   for (const f of e.target.files) {
     try {
       const j = JSON.parse(await f.text());
       if (j && j.app === 'kayit-ayirici') { restore(j); rest = true; continue; }
       const found = extract(j);
       if (S.demo && found.length) { S.items = []; S.demo = false; hist = []; }   // örnek veriyi gerçek veriyle değiştir
-      const have = new Set(S.items.map(i => i.id));
-      found.forEach(it => { if (have.has(it.id)) dup++; else { S.items.push(it); have.add(it.id); added++; } });
+      const have = new Map(S.items.map(i => [i.id, i]));
+      found.forEach(it => {
+        const old = have.get(it.id);
+        if (!old) { S.items.push(it); have.set(it.id, it); added++; return; }
+        dup++;
+        let ch = false;   // eski kayıtta ad ya da tarih eksikse tamamla
+        if (old.u === 'bilinmiyor' && it.u !== 'bilinmiyor') { old.u = it.u; ch = true; }
+        if (it.ts && (!old.ts || old.ts > Date.now() / 1000 - 86400 * 2)) { old.ts = it.ts; ch = true; }
+        if (ch) fixed++;
+      });
     } catch(er) { bad++; }
   }
   e.target.value = '';
   save(); rebuildAll();
-  toast(rest ? 'Yedek geri yüklendi' : bad && !added ? 'Dosya okunamadı, JSON biçimini kontrol et' : `${added} kayıt eklendi${dup ? `, ${dup} tekrar atlandı` : ''}`);
+  toast(rest ? 'Yedek geri yüklendi' : bad && !added ? 'Dosya okunamadı, JSON biçimini kontrol et' : `${added} kayıt eklendi${fixed ? `, ${fixed} kaydın adı/tarihi düzeltildi` : dup ? `, ${dup} tekrar atlandı` : ''}`);
 });
 function addLink(raw){
   const m = String(raw).match(RX);
@@ -910,7 +941,8 @@ function setSound(){ $('bSound').textContent = S.sound ? 'Ses açık' : 'Ses kap
 
 chipsEl.addEventListener('click', e => { const b = e.target.closest('[data-c]'); if (b) sortCurrent(b.dataset.c); });
 cardEl.addEventListener('click', e => { const a = e.target.closest('[data-a]'); if (!a) return;
-  if (a.dataset.a === 'skip') skip(); if (a.dataset.a === 'undo') undo(); if (a.dataset.a === 'pv') preview(); });
+  if (a.dataset.a === 'skip') skip(); if (a.dataset.a === 'undo') undo(); if (a.dataset.a === 'pv') preview();
+  if (a.dataset.a === 'auto') { S.autoPv = S.autoPv === false; save(); renderCard(); } });
 bulkEl.addEventListener('click', e => { const b = e.target.closest('[data-b]'); if (!b) return;
   if (b.dataset.b === 'yes') doBulk(); else { declined.add(bulkEl.dataset.u); hideBulk(); } });
 foldsEl.addEventListener('click', e => { const b = e.target.closest('[data-f]'); if (!b) return;
