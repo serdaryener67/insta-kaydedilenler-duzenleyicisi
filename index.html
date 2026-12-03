@@ -59,6 +59,7 @@ button,input,select{font:inherit;color:inherit}
 <nav class="tabs">
   <button id="tSort" class="on" type="button">Ayıkla</button>
   <button id="tFold" type="button">Klasörler</button>
+  <button id="tAcc" type="button">Hesaplar</button>
 </nav>
 
 <style>
@@ -96,6 +97,7 @@ button,input,select{font:inherit;color:inherit}
 .av{width:52px;height:52px;border-radius:50%;display:grid;place-items:center;flex:none;font:700 18px 'Space Grotesk',sans-serif;color:#fff}
 .av.s{width:36px;height:36px;font-size:13px}
 .hint{margin:12px 0 14px;color:var(--mute);font-size:15px}
+.cap{margin:12px 0 0;font-size:15px;line-height:1.45;white-space:pre-line;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
 .hint b{color:var(--ink)}
 .pv{margin-top:12px;max-height:min(62vh,560px);overflow:auto;border-radius:12px;overscroll-behavior:contain}
 .btn[aria-pressed=true]{border-color:var(--acc)}
@@ -189,6 +191,8 @@ button,input,select{font:inherit;color:inherit}
 .it{display:grid;grid-template-columns:auto minmax(0,1fr) auto minmax(0,170px);align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
 .iu b{display:block;overflow-wrap:anywhere}
 .iu span{color:var(--mute);font-size:13px}
+.iu .ic{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.oto{font-style:normal;font-size:12px;padding:1px 6px;border-radius:6px;background:var(--line);color:var(--mute);margin-left:6px}
 .btn.sm{min-height:40px;padding:0 12px}
 @media(max-width:560px){.it{grid-template-columns:auto minmax(0,1fr) auto}.it select{grid-column:2/-1}}
 .toast{position:fixed;left:50%;bottom:20px;z-index:60;transform:translate(-50%,30px);opacity:0;padding:12px 18px;border-radius:14px;background:var(--ink);color:var(--bg);font-weight:500;pointer-events:none;transition:.25s;max-width:calc(100% - 32px)}
@@ -204,7 +208,7 @@ button,input,select{font:inherit;color:inherit}
 </style>
 <section id="vFold" class="foldv" hidden>
   <div class="tools">
-    <input id="q" type="search" placeholder="Hesap ara (ör. futbol)" aria-label="Hesap ara">
+    <input id="q" type="search" placeholder="Ara: hesap ya da açıklama (ör. tarif)" aria-label="Kayıtlarda ara">
     <button class="btn" id="bNew" type="button">+ Yeni kategori</button>
   </div>
   <form class="add" id="fAdd">
@@ -213,6 +217,28 @@ button,input,select{font:inherit;color:inherit}
   </form>
   <div class="folds" id="folds"></div>
   <div class="det" id="det"></div>
+</section>
+<style>
+.accv{max-width:1240px;margin:0 auto;padding:4px 16px 48px}
+.accv .hub{margin-bottom:16px}
+.acctools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:6px}
+.acctools input[type=search]{flex:1 1 220px;min-height:44px;padding:0 12px;border-radius:12px;border:1px solid var(--line);background:var(--pan);font-size:16px}
+.acc{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}
+.acc b{display:block;overflow-wrap:anywhere}
+.acc .m{color:var(--mute);font-size:13px}
+.acc .acts{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}
+.acc select{min-height:40px;max-width:200px;padding:0 10px;border-radius:12px;border:1px solid var(--line);background:var(--pan);font-size:15px}
+.acc .go{background:color-mix(in srgb,var(--c) 22%,var(--pan2));border-color:var(--c);color:var(--ink)}
+@media(max-width:560px){.acc{grid-template-columns:auto minmax(0,1fr)}.acc .acts{grid-column:1/-1;justify-content:flex-start}}
+</style>
+<section id="vAcc" class="accv" hidden>
+  <div class="acctools">
+    <input id="aq" type="search" placeholder="Hesap ara" aria-label="Hesap ara">
+    <label class="qchk"><input type="checkbox" id="aOnly" checked> Sadece kategorisizi olanlar</label>
+  </div>
+  <p class="small" id="aSum"></p>
+  <ul class="list" id="accList"></ul>
+  <p><button class="btn ghost" type="button" id="aMore" hidden>Daha fazla göster</button></p>
 </section>
 </main>
 <div class="toast" id="toast" role="status"></div>
@@ -271,14 +297,28 @@ function demo(){
 }
 
 // ---------- Durum ----------
-let S = null;
-try { S = JSON.parse(localStorage.getItem(KEY)); } catch(e) {}
-if (!S || !Array.isArray(S.items) || !Array.isArray(S.cats)) S = demo();
+let S = {items:[], cats:DEF_CATS.map(c => ({...c})), demo:false, sound:true};
 let hist = [];                 // geri alma yığını
 const skipped = new Set();     // "Sonra" denenler
 const declined = new Set();    // toplu ayırma reddedilen hesaplar
 let saveT = 0, openF = null, limit = 150, busy = false;
-function save(){ clearTimeout(saveT); saveT = setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e) {} }, 200); }
+// Kalıcı kayıt: IndexedDB (binlerce kayıt localStorage sınırını aşar), olmazsa localStorage
+let idb = null;
+function idbOpen(){ return new Promise(res => { try { const r = indexedDB.open('kayitAyirici', 1);
+  r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => res(idb = r.result); r.onerror = () => res(null); } catch(e) { res(null); } }); }
+function idbGet(k){ return new Promise(res => { try { const q = idb.transaction('kv').objectStore('kv').get(k);
+  q.onsuccess = () => res(q.result); q.onerror = () => res(null); } catch(e) { res(null); } }); }
+async function loadState(){
+  await idbOpen();
+  let st = idb ? await idbGet('state') : null;
+  if (!st) { try { st = JSON.parse(localStorage.getItem(KEY)); } catch(e) {} }   // eski sürümden taşıma
+  S = (st && Array.isArray(st.items) && Array.isArray(st.cats)) ? st : demo();
+}
+function save(){ clearTimeout(saveT); saveT = setTimeout(() => {
+  if (idb) { try { const tx = idb.transaction('kv', 'readwrite'); tx.objectStore('kv').put(S, 'state');
+    tx.oncomplete = () => { try { localStorage.removeItem(KEY); } catch(e) {} }; return; } catch(e) {} }
+  try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e) { toast('Kaydedilemedi: depolama dolu'); }
+}, 300); }
 
 const cat = id => S.cats.find(c => c.id === id);
 const kids = id => S.cats.filter(c => c.parent === id);
@@ -606,7 +646,7 @@ lblsEl.addEventListener('click', e => { const b = e.target.closest('.ul'); if (b
 peekEl.addEventListener('click', e => {
   const b = e.target.closest('[data-p]'); if (!b) return;
   if (b.dataset.p === 'x') peekEl.hidden = true;
-  if (b.dataset.p === 'fold') { peekEl.hidden = true; openF = b.dataset.id; qEl.value = ''; limit = 150; setTab(true); detEl.scrollIntoView({behavior:RM ? 'auto' : 'smooth', block:'start'}); }
+  if (b.dataset.p === 'fold') { peekEl.hidden = true; openF = b.dataset.id; qEl.value = ''; limit = 150; setTab('fold'); detEl.scrollIntoView({behavior:RM ? 'auto' : 'smooth', block:'start'}); }
   if (b.dataset.p === 'now') { peekEl.hidden = true; pri = b.dataset.id; skipped.delete(pri); hideBulk(); renderCard(true); cardEl.scrollIntoView({behavior:RM ? 'auto' : 'smooth', block:'nearest'}); }
 });
 $('zIn').addEventListener('click', () => { setZoom(zoom * 1.4); lastAct = performance.now(); });
@@ -658,6 +698,7 @@ function renderCard(enter){
   } else {
     const n = S.items.filter(i => !i.c && i.u === it.u).length;
     cardEl.innerHTML = `<div class="who">${avatar(it.u)}<div><b>@${esc(it.u)}</b><span class="meta">${kind(it)} · ${fmt(it.ts)}</span></div></div>
+      ${it.cap ? `<p class="cap">${esc(it.cap)}</p>` : ''}
       <p class="hint">${n > 1 ? `Bu hesaptan <b>${n}</b> kategorisiz kayıt var` : 'Bu hesaptan tek kayıt kaldı'}</p>
       <div class="row"><a class="btn ghost" href="${esc(it.url)}" target="_blank" rel="noopener">Instagram'da aç</a>
       <button class="btn ghost" type="button" data-a="auto" aria-pressed="${S.autoPv !== false}">Oto önizleme: ${S.autoPv !== false ? 'açık' : 'kapalı'}</button>
@@ -742,7 +783,8 @@ function skip(){
 }
 function undo(){
   const h = hist.pop(); if (!h) return;
-  h.forEach(({id, prev}) => { const it = S.items.find(i => i.id === id); if (it) { it.c = prev; setParticle(it, true); } });
+  const byId = new Map(S.items.map(i => [i.id, i]));
+  h.forEach(({id, prev}) => { const it = byId.get(id); if (it) { it.c = prev; if (!prev) delete it.a; setParticle(it, h.length < 200); } });
   hideBulk(); save(); layout(); updateCounts(); renderTally(); renderCard(true); refreshFolds();
   toast('Geri alındı');
 }
@@ -783,22 +825,22 @@ function optsFor(sel){
   }).join('');
 }
 function renderDet(){
-  const q = qEl.value.trim().toLowerCase();
+  const q = qEl.value.trim().toLocaleLowerCase('tr');
   let items, title, c = null;
-  if (q) { items = S.items.filter(i => i.u.toLowerCase().includes(q)); title = `"${q}" araması`; }
+  if (q) { items = S.items.filter(i => i.u.toLowerCase().includes(q) || (i.cap && i.cap.toLocaleLowerCase('tr').includes(q))); title = `"${q}" araması`; }
   else if (openF === '__none') { items = S.items.filter(i => !i.c); title = 'Kategorisiz'; }
   else if (openF && cat(openF)) { c = cat(openF); const ids = [c.id, ...kids(c.id).map(k => k.id)]; items = S.items.filter(i => ids.includes(i.c)); title = c.name; }
   else { detEl.innerHTML = ''; return; }
   items.sort((a, b) => a.u.localeCompare(b.u) || b.ts - a.ts);
   const acts = c && !c.fixed ? `<div class="row"><button class="btn ghost sm" type="button" data-act="ren">Yeniden adlandır</button><button class="btn ghost sm" type="button" data-act="del">Sil</button></div>` : '';
   detEl.innerHTML = `<div class="dh"><div><h3>${esc(title)}</h3><span>${items.length} kayıt</span></div>${acts}</div>
-    <ul class="list">${items.slice(0, limit).map(i => `<li class="it">${avatar(i.u, true)}<div class="iu"><b>@${esc(i.u)}</b><span>${kind(i)} · ${fmt(i.ts)}</span></div>
+    <ul class="list">${items.slice(0, limit).map(i => `<li class="it">${avatar(i.u, true)}<div class="iu"><b>@${esc(i.u)}</b><span>${kind(i)} · ${fmt(i.ts)}${i.a ? '<em class="oto">oto</em>' : ''}</span>${i.cap ? `<span class="ic">${esc(i.cap)}</span>` : ''}</div>
     <a class="btn ghost sm" href="${esc(i.url)}" target="_blank" rel="noopener">Aç</a>
     <select data-m="${esc(i.id)}" aria-label="Taşı">${optsFor(i.c)}</select></li>`).join('')}</ul>
     ${items.length > limit ? `<p><button class="btn ghost" type="button" data-act="more">${items.length - limit} kayıt daha göster</button></p>` : ''}
     ${!items.length ? '<p class="small">Burada henüz kayıt yok.</p>' : ''}`;
 }
-function refreshFolds(){ if (!$('vFold').hidden) { renderFolds(); renderDet(); } }
+function refreshFolds(){ if (!$('vFold').hidden) { renderFolds(); renderDet(); } if (!$('vAcc').hidden) renderAcc(); }
 
 // ---------- Diyalog ----------
 const dlg = $('dlg'), box = $('box');
@@ -879,16 +921,17 @@ function showBackup(){
 const fixMoji = s => { try { return decodeURIComponent(escape(s)); } catch(e) { return s; } };   // Instagram export Türkçe karakter düzeltmesi
 // Yeni Meta export biçiminde kullanıcı adı ve tarih iç içe dizilerde durur
 function findMeta(root){
-  let user = null, ts = null;
+  let user = null, ts = null, cap = null;
   (function f(x, d){
     if (d > 7 || !x || typeof x !== 'object') return;
     if (Array.isArray(x)) { x.forEach(y => f(y, d + 1)); return; }
     if (!ts) for (const k of ['timestamp', 'creation_timestamp', 'time']) if (typeof x[k] === 'number' && x[k] > 1e9) { ts = x[k] > 1e12 ? Math.floor(x[k] / 1000) : x[k]; break; }
     if (!user && typeof x.value === 'string' && typeof x.label === 'string' && !RX.test(x.value)
       && /user ?name|kullan[ıi]c[ıi] ?ad[ıi]/i.test(fixMoji(x.label))) user = x.value;
+    if (!cap && typeof x.value === 'string' && x.value && typeof x.label === 'string' && /a[çc][ıi]klama|caption/i.test(fixMoji(x.label))) cap = fixMoji(x.value);
     Object.values(x).forEach(y => f(y, d + 1));
   })(root, 0);
-  return {user, ts};
+  return {user, ts, cap};
 }
 function extract(root){
   const out = [], seen = new Set();
@@ -904,6 +947,7 @@ function extract(root){
     };
     scan(o);
     if (o.string_map_data && typeof o.string_map_data === 'object') Object.values(o.string_map_data).forEach(scan);
+    if (Array.isArray(o.dict)) o.dict.forEach(scan);   // koleksiyon dosyasındaki iç içe yapı
     if (Array.isArray(o.label_values)) o.label_values.forEach(scan);
     if (href) {
       const m = href.match(RX), id = m[3];
@@ -912,7 +956,9 @@ function extract(root){
         const meta = findMeta(o);
         let u = fixMoji(String(o.title || meta.user || m[1] || '')).replace(/^@/, '').trim();
         if (!u || /^https?:/.test(u)) u = m[1] || 'bilinmiyor';
-        out.push({id, u:u.slice(0, 40), url:`https://www.instagram.com/${m[2] === 'reels' ? 'reel' : m[2]}/${id}/`, ts:ts || meta.ts || 0, c:null});
+        const rec = {id, u:u.slice(0, 40), url:`https://www.instagram.com/${m[2] === 'reels' ? 'reel' : m[2]}/${id}/`, ts:ts || meta.ts || 0, c:null};
+        if (meta.cap) rec.cap = meta.cap.slice(0, 160);
+        out.push(rec);
       }
       return;
     }
@@ -928,11 +974,12 @@ function restore(j){
   S.demo = false; hist = [];
 }
 $('file').addEventListener('change', async e => {
-  let added = 0, dup = 0, bad = 0, fixed = 0, rest = false;
+  let added = 0, dup = 0, bad = 0, fixed = 0, rest = false, sug = null;
   for (const f of e.target.files) {
     try {
       const j = JSON.parse(await f.text());
       if (j && j.app === 'kayit-ayirici') { restore(j); rest = true; continue; }
+      if (j && j.app === 'kayit-ayirici-oneri') { sug = applySuggest(j); continue; }
       const found = extract(j);
       if (S.demo && found.length) { S.items = []; S.demo = false; hist = []; }   // örnek veriyi gerçek veriyle değiştir
       const have = new Map(S.items.map(i => [i.id, i]));
@@ -943,14 +990,56 @@ $('file').addEventListener('change', async e => {
         let ch = false;   // eski kayıtta ad ya da tarih eksikse tamamla
         if (old.u === 'bilinmiyor' && it.u !== 'bilinmiyor') { old.u = it.u; ch = true; }
         if (it.ts && (!old.ts || old.ts > Date.now() / 1000 - 86400 * 2)) { old.ts = it.ts; ch = true; }
+        if (it.cap && !old.cap) { old.cap = it.cap; ch = true; }
         if (ch) fixed++;
       });
     } catch(er) { bad++; }
   }
   e.target.value = '';
   save(); rebuildAll();
+  if (sug) { toast(`${sug.sorted} kayıt otomatik ayrıldı${sug.added ? `, ${sug.added} yeni kayıt` : ''}${sug.kept ? `, elle ayırdığın ${sug.kept} kayda dokunulmadı` : ''}`); return; }
   toast(rest ? 'Yedek geri yüklendi' : bad && !added ? 'Dosya okunamadı, JSON biçimini kontrol et' : `${added} kayıt eklendi${fixed ? `, ${fixed} kaydın adı/tarihi düzeltildi` : dup ? `, ${dup} tekrar atlandı` : ''}`);
 });
+// Kategori adı karşılaştırması: büyük/küçük harf, Türkçe karakter ve noktalama farkı yok sayılır
+const foldTR = s => String(s || '').replace(/İ/g, 'i').replace(/I/g, 'ı').toLocaleLowerCase('tr')
+  .replace(/[ışğüöç]/g, c => ({'ı':'i', 'ş':'s', 'ğ':'g', 'ü':'u', 'ö':'o', 'ç':'c'}[c])).normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '');
+const catLabel = c => c.parent && cat(c.parent) ? cat(c.parent).name + ' / ' + c.name : c.name;
+function findOrMakeCat(path){
+  const [pn, sn] = String(path).split('/');
+  const find = (name, parent) => S.cats.find(c => foldTR(c.name) === foldTR(name) && (c.parent || '') === (parent || ''));
+  const make = (name, parent) => {
+    const c = {id:'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name,
+      color:PALETTE[S.cats.filter(x => !DEF_CATS.some(d => d.id === x.id)).length % PALETTE.length]};
+    if (parent) c.parent = parent;
+    S.cats.push(c); return c;
+  };
+  const p = find(pn, '') || make(pn, '');
+  if (!sn) return p.id;
+  return (find(sn, p.id) || make(sn, p.id)).id;
+}
+// Claude'un hazırladığı kategori önerilerini uygular; elle ayrılmış kayıtlara dokunmaz
+function applySuggest(j){
+  if (S.demo) { S.items = []; S.demo = false; hist = []; }
+  const map = new Map(S.items.map(i => [i.id, i])), cache = {}, undoList = [];
+  let added = 0, sorted = 0, kept = 0;
+  (j.items || []).forEach(r => {
+    if (!r || typeof r.id !== 'string' || typeof r.url !== 'string' || !RX.test(r.url)) return;
+    let it = map.get(r.id);
+    if (!it) { it = {id:r.id, u:String(r.u || 'bilinmiyor').slice(0, 40), url:r.url, ts:+r.ts || 0, c:null}; S.items.push(it); map.set(it.id, it); added++; }
+    else {
+      if (it.u === 'bilinmiyor' && r.u) it.u = String(r.u).slice(0, 40);
+      if (r.ts && (!it.ts || it.ts > Date.now() / 1000 - 172800)) it.ts = +r.ts;
+    }
+    if (typeof r.cap === 'string' && r.cap && !it.cap) it.cap = r.cap.slice(0, 160);
+    if (typeof r.cat === 'string' && r.cat) {
+      if (it.c) { kept++; return; }
+      const cid = cache[r.cat] || (cache[r.cat] = findOrMakeCat(r.cat));
+      undoList.push({id:it.id, prev:null}); it.c = cid; it.a = 1; sorted++;
+    }
+  });
+  if (undoList.length) hist.push(undoList);
+  return {added, sorted, kept};
+}
 function addLink(raw){
   const m = String(raw).match(RX);
   if (!m) { toast('Bu bir Instagram gönderi linki değil'); return; }
@@ -964,13 +1053,40 @@ function addLink(raw){
 let toastT = 0;
 function toast(t){ const el = $('toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('on'), 2600); }
 function rebuildAll(){ buildSphere(); renderChips(); fillParents(); renderTally(); renderCard(true); refreshFolds(); hideBulk(); }
-function setTab(f){
-  // küre iki sekmede de görünsün: aynı canvas sekmeye taşınır, WebGL bağlamı korunur
-  if (f) $('vFold').insertBefore(hub, $('vFold').firstChild);
+function setTab(v){   // 'sort' | 'fold' | 'acc'
+  // küre her sekmede görünsün: aynı canvas sekmeye taşınır, WebGL bağlamı korunur
+  if (v === 'fold') $('vFold').insertBefore(hub, $('vFold').firstChild);
+  else if (v === 'acc') $('vAcc').insertBefore(hub, $('vAcc').firstChild);
   else cardEl.parentNode.insertBefore(hub, cardEl);
-  $('vSort').hidden = f; $('vFold').hidden = !f;
-  $('tSort').classList.toggle('on', !f); $('tFold').classList.toggle('on', f);
-  if (f) { renderFolds(); renderDet(); }
+  $('vSort').hidden = v !== 'sort'; $('vFold').hidden = v !== 'fold'; $('vAcc').hidden = v !== 'acc';
+  $('tSort').classList.toggle('on', v === 'sort'); $('tFold').classList.toggle('on', v === 'fold'); $('tAcc').classList.toggle('on', v === 'acc');
+  if (v === 'fold') { renderFolds(); renderDet(); }
+  if (v === 'acc') renderAcc();
+}
+// ---------- Hesaplar ekranı: bir hesabın bütün kayıtları tek seferde ----------
+let accLimit = 100;
+function renderAcc(){
+  const q = $('aq').value.trim().toLocaleLowerCase('tr'), only = $('aOnly').checked, map = new Map();
+  S.items.forEach(i => { let a = map.get(i.u); if (!a) map.set(i.u, a = {u:i.u, n:0, un:0, cs:{}}); a.n++; if (!i.c) a.un++; else a.cs[i.c] = (a.cs[i.c] || 0) + 1; });
+  const list = [...map.values()].filter(a => a.u !== 'bilinmiyor' && (!only || a.un) && (!q || a.u.toLowerCase().includes(q)))
+    .sort((a, b) => b.un - a.un || b.n - a.n || a.u.localeCompare(b.u));
+  $('aSum').textContent = `${list.length} hesap · ${list.reduce((s, a) => s + a.un, 0)} kategorisiz kayıt`;
+  const opts = leaves().map(c => `<option value="${esc(c.id)}">${esc(catLabel(c))}</option>`).join('');
+  $('accList').innerHTML = list.slice(0, accLimit).map(a => {
+    const top = Object.entries(a.cs).sort((x, y) => y[1] - x[1])[0], tc = top && cat(top[0]);
+    const go = tc && a.un ? `<button class="btn sm go" type="button" data-go="${esc(a.u)}" data-to="${esc(tc.id)}" style="--c:${esc(tc.color)}">Hepsi: ${esc(catLabel(tc))}</button>` : '';
+    return `<li class="acc">${avatar(a.u, true)}<div><b>@${esc(a.u)}</b><span class="m">${a.un} kategorisiz · ${a.n} kayıt${tc ? ` · çoğu ${esc(catLabel(tc))}` : ''}</span></div>
+      <div class="acts">${go}${a.un ? `<select data-acc="${esc(a.u)}" aria-label="Kategoriye at"><option value="">Kategoriye at…</option>${opts}</select>` : ''}
+      <a class="btn ghost sm" href="https://www.instagram.com/${encodeURIComponent(a.u)}/" target="_blank" rel="noopener">Profil</a></div></li>`;
+  }).join('') || '<li class="small">Burada hesap kalmadı.</li>';
+  $('aMore').hidden = list.length <= accLimit;
+}
+function assignAcc(u, cid){
+  const list = S.items.filter(i => !i.c && i.u === u); if (!list.length || !cat(cid)) return;
+  hist.push(list.map(i => ({id:i.id, prev:null})));
+  list.forEach(i => { i.c = cid; setParticle(i, list.length < 200); });
+  save(); layout(); pulse(); tick(); updateCounts(); renderTally(); renderCard(); renderAcc();
+  toast(`@${u}: ${list.length} kayıt ${catLabel(cat(cid))} klasörüne gitti`);
 }
 function setSound(){ $('bSound').textContent = S.sound ? 'Ses açık' : 'Ses kapalı'; $('bSound').setAttribute('aria-pressed', S.sound); }
 
@@ -987,15 +1103,21 @@ detEl.addEventListener('click', e => { const a = e.target.closest('[data-act]');
   if (a.dataset.act === 'more') { limit += 150; renderDet(); } if (a.dataset.act === 'ren' && c) renameCat(c); if (a.dataset.act === 'del' && c) deleteCat(c); });
 detEl.addEventListener('change', e => { const s = e.target.closest('select[data-m]'); if (!s) return;
   const it = S.items.find(i => i.id === s.dataset.m); if (!it) return;
-  hist.push([{id:it.id, prev:it.c}]); it.c = s.value || null; save(); layout(); setParticle(it, false);
+  hist.push([{id:it.id, prev:it.c}]); it.c = s.value || null; delete it.a; save(); layout(); setParticle(it, false);
   updateCounts(); renderTally(); renderCard(); renderFolds(); renderDet(); toast('Taşındı'); });
 qEl.addEventListener('input', () => { limit = 150; renderDet(); });
 $('fAdd').addEventListener('submit', e => { e.preventDefault(); const v = $('link').value.trim(); if (v) { addLink(v); $('link').value = ''; } });
 $('bNew').addEventListener('click', newCat);
 $('bBackup').addEventListener('click', showBackup);
 $('bSound').addEventListener('click', () => { S.sound = !S.sound; setSound(); save(); if (S.sound) tick(); });
-$('tSort').addEventListener('click', () => setTab(false));
-$('tFold').addEventListener('click', () => setTab(true));
+$('tSort').addEventListener('click', () => setTab('sort'));
+$('tFold').addEventListener('click', () => setTab('fold'));
+$('tAcc').addEventListener('click', () => setTab('acc'));
+$('aq').addEventListener('input', () => { accLimit = 100; renderAcc(); });
+$('aOnly').addEventListener('change', () => { accLimit = 100; renderAcc(); });
+$('aMore').addEventListener('click', () => { accLimit += 100; renderAcc(); });
+$('accList').addEventListener('change', e => { const s = e.target.closest('select[data-acc]'); if (s && s.value) assignAcc(s.dataset.acc, s.value); });
+$('accList').addEventListener('click', e => { const b = e.target.closest('[data-go]'); if (b) assignAcc(b.dataset.go, b.dataset.to); });
 dlg.addEventListener('click', e => { if (e.target === dlg) closeDlg(); });
 addEventListener('keydown', e => {
   if (e.key === 'Escape' && !dlg.hidden) { closeDlg(); return; }
@@ -1007,20 +1129,21 @@ addEventListener('keydown', e => {
   else if (k === 'z') undo();
 });
 
+// Açılış: önce kayıtlı veri yüklenir, sonra ekran çizilir
+loadState().then(() => {
+// Service worker: sadece https'te (GitHub Pages) kaydolur
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+setSound();
+fillParents();
+initGL();
+renderChips(); renderTally(); renderCard();
 // Android "Paylaş" menüsünden gelen link (PWA share_target için hazır)
 try {
   const p = new URLSearchParams(location.search);
   const t = [p.get('url'), p.get('text'), p.get('title')].filter(Boolean).join(' ');
   if (t) { const m = t.match(/https?:\/\/(www\.)?instagram\.com\/\S+/); if (m) setTimeout(() => addLink(m[0]), 300); history.replaceState(null, '', location.pathname); }
 } catch(e) {}
-
-// Service worker: sadece https'te (GitHub Pages) kaydolur
-if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
-
-setSound();
-fillParents();
-initGL();
-renderChips(); renderTally(); renderCard();
+});
 }
 </script>
 </body>
