@@ -119,6 +119,13 @@ button,input,select{font:inherit;color:inherit}
 .ghead .n{font:600 15px 'Space Grotesk',sans-serif;color:var(--mute)}
 .gch{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin-top:8px}
 .keys{color:var(--mute);font-size:13px;margin:14px 0 0}
+.qadd{margin-top:18px;padding:16px;border-radius:16px;border:1px dashed var(--line);background:var(--pan)}
+.qadd h3{margin:0 0 10px;font-size:18px}
+.qrow{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.qrow+.qrow{margin-top:8px}
+.qrow input[type=text],.qrow #qName,.qrow select{flex:1 1 180px;min-height:44px;padding:0 12px;border-radius:12px;border:1px solid var(--line);background:var(--bg);font-size:16px}
+.qchk{display:flex;align-items:center;gap:8px;min-height:44px;color:var(--mute);font-size:14px;cursor:pointer}
+.qchk input{width:20px;height:20px;accent-color:var(--acc)}
 @media(hover:none){.chip kbd,.keys{display:none}}
 .flyer{position:fixed;z-index:50;pointer-events:none;display:flex;align-items:center;gap:12px;padding:14px;border-radius:22px;background:var(--pan2);border:1px solid var(--c);box-shadow:0 0 34px -6px var(--c);overflow:hidden;will-change:transform}
 .flyer b{font-size:20px;white-space:nowrap}
@@ -145,6 +152,17 @@ button,input,select{font:inherit;color:inherit}
     <h2>Nereye?</h2>
     <div class="chips" id="chips"></div>
     <p class="keys">Klavye: 1-9 kategori, X gereksiz, S sonra, Z geri al</p>
+    <form class="qadd" id="qAdd">
+      <h3>Yeni kategori</h3>
+      <div class="qrow">
+        <input id="qName" maxlength="30" placeholder="Kategori adı (ör. Seyahat)" aria-label="Yeni kategori adı" autocomplete="off">
+        <button class="btn" type="submit">Ekle</button>
+      </div>
+      <div class="qrow">
+        <select id="qParent" aria-label="Üst kategori"></select>
+        <label class="qchk"><input type="checkbox" id="qMove" checked> Bu kartı da buraya at</label>
+      </div>
+    </form>
   </div>
 </section>
 
@@ -800,18 +818,35 @@ function ask(o){
   box.onclick = e => { const d = e.target.dataset.d; if (d === 'no') closeDlg(); if (d === 'ok') go(); };
   box.onkeydown = e => { if (e.key === 'Enter' && e.target.id === 'dIn') go(); };
 }
-function newCat(){
-  ask({title:'Yeni kategori', input:true, parent:true, ok:'Ekle', then:(name, parent) => {
-    const id = 'c' + Date.now().toString(36);
-    const color = PALETTE[S.cats.filter(c => !DEF_CATS.some(d => d.id === c.id)).length % PALETTE.length];
-    S.cats.push(parent ? {id, name, parent, color} : {id, name, color});
-    // üst kategoride doğrudan duran kayıtlar yeni alt kategoriye geçsin
-    if (parent && kids(parent).length === 1) S.items.forEach(i => { if (i.c === parent) i.c = id; });
-    save(); layout(); renderChips(); refreshFolds(); toast(`${name} eklendi`);
-  }});
+function addCat(name, parent){
+  const ex = S.cats.find(c => c.name.toLocaleLowerCase('tr') === name.toLocaleLowerCase('tr') && (c.parent || '') === (parent || ''));
+  if (ex) { toast(`${name} zaten var`); return kids(ex.id).length ? null : ex.id; }
+  const id = 'c' + Date.now().toString(36);
+  const color = PALETTE[S.cats.filter(c => !DEF_CATS.some(d => d.id === c.id)).length % PALETTE.length];
+  S.cats.push(parent ? {id, name, parent, color} : {id, name, color});
+  // üst kategoride doğrudan duran kayıtlar yeni alt kategoriye geçsin
+  if (parent && kids(parent).length === 1) S.items.forEach(i => { if (i.c === parent) i.c = id; });
+  save(); layout(); renderChips(); refreshFolds(); fillParents(); toast(`${name} eklendi`);
+  return id;
 }
+function newCat(){ ask({title:'Yeni kategori', input:true, parent:true, ok:'Ekle', then:(name, parent) => addCat(name, parent)}); }
+// Ayıkla ekranındaki hızlı ekleme alanı
+function fillParents(){
+  const sel = $('qParent'), v = sel.value;
+  sel.innerHTML = `<option value="">Ana kategori</option>` + tops().filter(c => !c.fixed).map(c => `<option value="${esc(c.id)}">${esc(c.name)} altına</option>`).join('');
+  if ([...sel.options].some(o => o.value === v)) sel.value = v;
+}
+$('qAdd').addEventListener('submit', e => {
+  e.preventDefault();
+  const inp = $('qName'), name = inp.value.trim();
+  if (!name) { inp.focus(); return; }
+  const id = addCat(name, $('qParent').value);
+  inp.value = '';
+  if (id && $('qMove').checked && current()) sortCurrent(id);   // kart yeni kategoriye uçar
+  inp.focus({preventScroll:true});
+});
 function renameCat(c){
-  ask({title:'Yeniden adlandır', input:true, value:c.name, ok:'Kaydet', then:name => { c.name = name; save(); layout(); renderChips(); refreshFolds(); }});
+  ask({title:'Yeniden adlandır', input:true, value:c.name, ok:'Kaydet', then:name => { c.name = name; save(); layout(); renderChips(); refreshFolds(); fillParents(); }});
 }
 function deleteCat(c){
   const ids = [c.id, ...kids(c.id).map(k => k.id)];
@@ -819,7 +854,7 @@ function deleteCat(c){
   ask({title:`${c.name} silinsin mi?`, text:`İçindeki ${n} kayıt Kategorisiz'e döner. Instagram'dan bir şey silinmez.`, ok:'Sil', danger:true, then:() => {
     S.items.forEach(i => { if (ids.includes(i.c)) { i.c = null; setParticle(i, true); } });
     S.cats = S.cats.filter(x => !ids.includes(x.id)); openF = null; hist = [];
-    save(); layout(); renderChips(); renderTally(); renderCard(true); refreshFolds(); toast('Kategori silindi');
+    save(); layout(); renderChips(); renderTally(); renderCard(true); refreshFolds(); fillParents(); toast('Kategori silindi');
   }});
 }
 function showBackup(){
@@ -928,7 +963,7 @@ function addLink(raw){
 // ---------- Genel ----------
 let toastT = 0;
 function toast(t){ const el = $('toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('on'), 2600); }
-function rebuildAll(){ buildSphere(); renderChips(); renderTally(); renderCard(true); refreshFolds(); hideBulk(); }
+function rebuildAll(){ buildSphere(); renderChips(); fillParents(); renderTally(); renderCard(true); refreshFolds(); hideBulk(); }
 function setTab(f){
   // küre iki sekmede de görünsün: aynı canvas sekmeye taşınır, WebGL bağlamı korunur
   if (f) $('vFold').insertBefore(hub, $('vFold').firstChild);
@@ -983,6 +1018,7 @@ try {
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 
 setSound();
+fillParents();
 initGL();
 renderChips(); renderTally(); renderCard();
 }

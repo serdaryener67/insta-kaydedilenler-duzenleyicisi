@@ -26,5 +26,5 @@
 APK kurulduktan sonra Instagram'da bir gönderide **Paylaş → Kayıt Ayırıcı** seçince link otomatik eklenir.
 
 ## Güncelleme yaparken
-- `sw.js` içindeki `CACHE_NAME` değerini bir artır: `kayit-ayirici-v2` → `kayit-ayirici-v3`.
+- `sw.js` içindeki `CACHE_NAME` değerini bir artır: `kayit-ayirici-v3` → `kayit-ayirici-v4`.
 - Kayıtların telefonda (localStorage) durur. Güncelleme öncesi **Yedek → Dosya olarak indir** yapmak iyi alışkanlık.
